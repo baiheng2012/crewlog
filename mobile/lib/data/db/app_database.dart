@@ -8,7 +8,9 @@ import 'tables.dart';
 // 由 build_runner 生成，不要手改
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [DailyReports, ReportEquipment, ReportMaterials, Outbox])
+//@DriftDatabase(tables: [DailyReports, ReportEquipment, ReportMaterials, Outbox])
+@DriftDatabase(tables: [DailyReports, ReportEquipment, ReportMaterials, Outbox, Photos])
+
 class AppDatabase extends _$AppDatabase {
   // 接收任意执行器：App 里用文件数据库，测试里用内存数据库
   AppDatabase(super.executor);
@@ -23,14 +25,21 @@ class AppDatabase extends _$AppDatabase {
         ),
       );
 
+
+
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) => m.createAll(),
+        // 逐版本升级：每个版本一个 if，已发布的步骤永远不改，只往后追加
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(photos);
+          }
+        },
         beforeOpen: (details) async {
-          // SQLite 默认不检查外键，每次打开连接都要手动开启
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );

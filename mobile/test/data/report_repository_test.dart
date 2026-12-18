@@ -152,5 +152,49 @@ void main() {
       expect(await db.select(db.reportEquipment).get(), isEmpty);
       expect(await outboxRows(), isEmpty);
     });
+
+    test('stores photos with the report and lists their ids in the payload', () async {
+      final report = sampleReport().copyWith(photos: const [
+        ReportPhoto(id: 'p1', fileName: 'p1.jpg', sha256: 'h1', sizeBytes: 10),
+        ReportPhoto(id: 'p2', fileName: 'p2.jpg', sha256: 'h2', sizeBytes: 20),
+      ]);
+
+      await repo.submit(report);
+
+      final loaded = await repo.getReport(report.id);
+      expect([for (final p in loaded!.photos) p.id], ['p1', 'p2']);
+      final payload = jsonDecode((await outboxRows()).single.payloadJson);
+      expect(payload['photoIds'], ['p1', 'p2']);
+    });
+
+    test('removes photo rows that are no longer in the report', () async {
+      const p1 = ReportPhoto(id: 'p1', fileName: 'p1.jpg', sha256: 'h1', sizeBytes: 10);
+      const p2 = ReportPhoto(id: 'p2', fileName: 'p2.jpg', sha256: 'h2', sizeBytes: 20);
+      final report = sampleReport();
+      await repo.submit(report.copyWith(photos: const [p1, p2]));
+
+      await repo.submit(report.copyWith(photos: const [p2]));
+
+      final rows = await db.select(db.photos).get();
+      expect([for (final r in rows) r.id], ['p2']);
+    });
+
+    test('keeps upload status of existing photos when the report is resubmitted', () async {
+      const p1 = ReportPhoto(id: 'p1', fileName: 'p1.jpg', sha256: 'h1', sizeBytes: 10);
+      const p2 = ReportPhoto(id: 'p2', fileName: 'p2.jpg', sha256: 'h2', sizeBytes: 20);
+      final report = sampleReport();
+      await repo.submit(report.copyWith(photos: const [p1]));
+      // 模拟同步引擎已上传 p1
+      await (db.update(db.photos)..where((p) => p.id.equals('p1')))
+          .write(const PhotosCompanion(uploadStatus: Value(PhotoUploadStatus.uploaded)));
+
+      await repo.submit(report.copyWith(notes: 'Edited', photos: const [p1, p2]));
+
+      final rows = await (db.select(db.photos)..orderBy([(p) => OrderingTerm.asc(p.sortOrder)])).get();
+      expect(rows[0].uploadStatus, PhotoUploadStatus.uploaded); // 没被重置
+      expect(rows[1].uploadStatus, PhotoUploadStatus.pending);
+    });
+
+
   });
 }

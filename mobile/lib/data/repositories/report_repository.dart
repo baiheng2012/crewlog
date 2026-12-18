@@ -78,7 +78,10 @@ class ReportRepository {
           ..where((m) => m.reportId.equals(id))
           ..orderBy([(m) => OrderingTerm.asc(m.sortOrder)]))
         .get();
-
+    final photos = await (_db.select(_db.photos)
+          ..where((p) => p.reportId.equals(id))
+          ..orderBy([(p) => OrderingTerm.asc(p.sortOrder)]))
+        .get();
     return DailyReport(
       id: header.id,
       crewId: header.crewId,
@@ -96,6 +99,10 @@ class ReportRepository {
             unit: m.unit,
             deliveryTicket: m.deliveryTicket,
           ),
+      ],
+      photos: [
+        for (final p in photos)
+          ReportPhoto(id: p.id, fileName: p.fileName, sha256: p.sha256, sizeBytes: p.sizeBytes),
       ],
       syncStatus: header.syncStatus,
       serverVersion: header.serverVersion,
@@ -174,6 +181,31 @@ class ReportRepository {
             ),
           );
     }
+
+    // 照片：删掉不在列表里的；新的插入，已存在的只更新顺序（保留上传状态）
+    final keepIds = [for (final p in r.photos) p.id];
+    await (_db.delete(_db.photos)
+          ..where((p) => p.reportId.equals(r.id) & p.id.isNotIn(keepIds)))
+        .go();
+
+    for (var i = 0; i < r.photos.length; i++) {
+      final photo = r.photos[i];
+      await _db.into(_db.photos).insert(
+            PhotosCompanion.insert(
+              id: photo.id,
+              reportId: r.id,
+              fileName: photo.fileName,
+              sha256: photo.sha256,
+              sizeBytes: photo.sizeBytes,
+              sortOrder: i,
+              uploadStatus: PhotoUploadStatus.pending,
+              createdAt: _now(),
+            ),
+            onConflict: DoUpdate((old) => PhotosCompanion(sortOrder: Value(i))),
+          );
+    }
+
+
   }
 
   /// 入队或合并：已有 queued 操作就更新其内容（op_id 不变）；

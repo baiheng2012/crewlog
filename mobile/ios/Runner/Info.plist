@@ -66,5 +66,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>CrewLog uses the camera to attach site photos to daily reports.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>CrewLog lets you attach existing site photos to daily reports.</string>
+
+
 </dict>
 </plist>

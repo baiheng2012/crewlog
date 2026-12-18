@@ -4,6 +4,14 @@ import '../data/db/app_database.dart';
 import '../data/repositories/report_repository.dart';
 import '../domain/report.dart';
 
+import '../data/photos/photo_store.dart';
+
+/// 照片存储需要先异步获取目录，所以在 main() 里创建后注入。
+/// 没有注入就直接报错，比悄悄用错目录要好。
+final photoStoreProvider = Provider<PhotoStore>(
+  (ref) => throw UnimplementedError('photoStoreProvider must be overridden in main()'),
+);
+
 /// 数据库单例。App 退出（ProviderScope 销毁）时关闭连接。
 /// 测试中用 overrideWithValue 换成内存数据库。
 final databaseProvider = Provider<AppDatabase>((ref) {

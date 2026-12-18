@@ -51,6 +51,24 @@ class MaterialLine {
       };
 }
 
+/// 一张现场照片。fileName 是相对于照片目录的文件名，不是完整路径
+class ReportPhoto {
+  const ReportPhoto({
+    required this.id,
+    required this.fileName,
+    required this.sha256,
+    required this.sizeBytes,
+  });
+
+  /// 客户端生成的 UUID，也是上传时的幂等键
+  final String id;
+  final String fileName;
+  final String sha256;
+  final int sizeBytes;
+}
+
+
+
 /// 一份完整的日报（表头 + 明细行）
 class DailyReport {
   const DailyReport({
@@ -60,6 +78,7 @@ class DailyReport {
     this.notes = '',
     this.equipment = const [],
     this.materials = const [],
+    this.photos = const [],
     this.syncStatus = SyncStatus.draft,
     this.serverVersion,
     required this.localUpdatedAt,
@@ -74,6 +93,8 @@ class DailyReport {
   final String notes;
   final List<EquipmentLine> equipment;
   final List<MaterialLine> materials;
+  final List<ReportPhoto> photos;
+
   final SyncStatus syncStatus;
 
   /// 服务器确认过的版本号；从未同步过则为 null
@@ -92,6 +113,7 @@ class DailyReport {
     String? notes,
     List<EquipmentLine>? equipment,
     List<MaterialLine>? materials,
+    List<ReportPhoto>? photos,
   }) =>
       DailyReport(
         id: id,
@@ -103,6 +125,7 @@ class DailyReport {
         syncStatus: syncStatus,
         serverVersion: serverVersion,
         localUpdatedAt: localUpdatedAt,
+        photos: photos ?? this.photos,
       );
 
   /// 设置同步相关字段。只应由仓储和同步引擎调用。
@@ -121,6 +144,7 @@ class DailyReport {
         syncStatus: status,
         serverVersion: serverVersion,
         localUpdatedAt: localUpdatedAt,
+        photos: photos,
       );
 
   /// 提交前校验，返回英文错误信息；空列表表示通过。保存草稿时不调用。
@@ -164,7 +188,7 @@ class DailyReport {
         'notes': notes,
         'equipment': [for (final e in equipment) e.toJson()],
         'materials': [for (final m in materials) m.toJson()],
-        'photoIds': const <String>[], // 照片在 12/21 接入
+        'photoIds': [for (final p in photos) p.id], // 照片在 12/21 接入
       };
 
   /// 把 DateTime 格式化为 YYYY-MM-DD（只取年月日）

@@ -7,6 +7,9 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'dart:io';
+import 'package:crewlog/data/photos/photo_store.dart';
+
 
 void main() {
   late AppDatabase db;
@@ -21,10 +24,14 @@ void main() {
 
   // 用内存数据库替换真实数据库，其他一切（路由、页面、仓储）都是真的
   Widget buildApp() => ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          photoStoreProvider.overrideWithValue(
+            PhotoStore(Directory.systemTemp.createTempSync('crewlog_test_')),
+          ),
+        ],
         child: const CrewLogApp(),
       );
-
   // 测试结束前先卸载页面，让 drift 的数据流正常关闭
   Future<void> unmount(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 

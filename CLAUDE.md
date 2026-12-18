@@ -6,6 +6,9 @@
 - Never use last-write-wins. Version mismatch => 409 + SyncConflicts row.
 - Saving a report and enqueuing its outbox entry happen in one local transaction.
 - No device clock for ordering; server Version is the only ordering.
+- Photo files are stored by file name relative to the photos directory; never persist absolute paths.
+- Delete photo files only after the database change that removes them has committed.
+- Database schema changes bump schemaVersion and add an `if (from < N)` step in onUpgrade; never edit a released step.
 
 ## Style
 - Code comments in Chinese; user-facing strings, logs and API messages in English.

@@ -7,6 +7,14 @@ import '../../app/providers.dart';
 import '../../data/repositories/report_repository.dart';
 import '../../domain/report.dart';
 
+
+import 'dart:async';
+
+import 'package:image_picker/image_picker.dart';
+
+import '../../data/photos/photo_store.dart';
+
+
 /// 日报编辑页：reportId 为 null 时新建，否则编辑已有日报
 class ReportEditPage extends ConsumerStatefulWidget {
   const ReportEditPage({super.key, this.reportId});
@@ -24,6 +32,18 @@ class _ReportEditPageState extends ConsumerState<ReportEditPage> {
   final _notes = TextEditingController();
   final _equipment = <_EquipmentLineForm>[];
   final _materials = <_MaterialLineForm>[];
+
+  final _photos = <ReportPhoto>[];
+  // 本次进入页面后新拍的照片文件：没保存就退出时要删掉
+  final _addedFiles = <String>{};
+  // 本次移除的已保存照片文件：保存成功后才删
+  final _removedFiles = <String>{};
+
+  // 用于校验失败时滚回顶部，让用户看到错误提示
+  final _scroll = ScrollController();
+
+  bool _saved = false;
+
   List<String> _errors = const [];
   bool _saving = false;
   String? _loadError;
@@ -61,6 +81,7 @@ class _ReportEditPageState extends ConsumerState<ReportEditPage> {
     _notes.text = r.notes;
     _equipment.addAll(r.equipment.map(_EquipmentLineForm.from));
     _materials.addAll(r.materials.map(_MaterialLineForm.from));
+    _photos.addAll(r.photos);
   }
 
   /// 从表单拼出一份新的日报（保留原 id 和同步字段）
@@ -70,6 +91,7 @@ class _ReportEditPageState extends ConsumerState<ReportEditPage> {
         notes: _notes.text.trim(),
         equipment: [for (final l in _equipment) l.toLine()],
         materials: [for (final l in _materials) l.toLine()],
+        photos: List.of(_photos),
       );
 
   Future<void> _save({required bool submit}) async {
@@ -85,6 +107,16 @@ class _ReportEditPageState extends ConsumerState<ReportEditPage> {
       } else {
         await repo.saveDraft(report);
       }
+
+      // 数据库已确认，现在可以安全删除被移除的旧照片文件
+      final store = ref.read(photoStoreProvider);
+      for (final f in _removedFiles) {
+        await store.delete(f);
+      }
+      _removedFiles.clear();
+      _addedFiles.clear(); // 已经保存，不再是“临时文件”
+      _saved = true;
+
       if (!mounted) return;
       // ScaffoldMessenger 在 App 级别，返回列表页后提示仍然可见
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -93,8 +125,16 @@ class _ReportEditPageState extends ConsumerState<ReportEditPage> {
       context.pop();
     } on ReportValidationException catch (e) {
       setState(() => _errors = e.errors);
+      // 错误提示在页面顶部，用户通常是在底部点的提交按钮，必须滚回去
+      if (_scroll.hasClients) {
+        await _scroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+        if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -124,9 +164,75 @@ class _ReportEditPageState extends ConsumerState<ReportEditPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
   }
 
+  /// 弹出底部菜单：拍照或从相册选
+  Future<void> _choosePhotoSource() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: const Text('Take photo'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source != null) {
+      await _addPhoto(source);
+    }
+  }
+
+  Future<void> _addPhoto(ImageSource source) async {
+    // 选图时就缩放到长边 1600 像素、JPEG 质量 80，现场流量和存储都省
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 80,
+    );
+    if (picked == null) return; // 用户取消
+
+    final photo = await ref.read(photoStoreProvider).save(await picked.readAsBytes());
+    if (!mounted) return;
+    setState(() {
+      _photos.add(photo);
+      _addedFiles.add(photo.fileName);
+    });
+  }
+
+  void _removePhoto(int i) {
+    final photo = _photos[i];
+    setState(() => _photos.removeAt(i));
+    if (_addedFiles.remove(photo.fileName)) {
+      // 本次新加、从未保存过：文件可以立即删除
+      unawaited(ref.read(photoStoreProvider).delete(photo.fileName));
+    } else {
+      // 已保存过的照片：等保存成功再删文件
+      _removedFiles.add(photo.fileName);
+    }
+  }
+
+
   @override
   void dispose() {
+    // 没保存就离开：清理本次新拍的照片文件，避免磁盘上留下孤儿文件
+    if (!_saved && _addedFiles.isNotEmpty) {
+      final store = ref.read(photoStoreProvider);
+      for (final f in _addedFiles) {
+        unawaited(store.delete(f));
+      }
+    }
     _notes.dispose();
+    _scroll.dispose();
     for (final l in _equipment) {
       l.dispose();
     }
@@ -135,7 +241,6 @@ class _ReportEditPageState extends ConsumerState<ReportEditPage> {
     }
     super.dispose();
   }
-
   @override
   Widget build(BuildContext context) {
     final title = widget.reportId == null ? 'New report' : 'Edit report';
@@ -156,6 +261,7 @@ class _ReportEditPageState extends ConsumerState<ReportEditPage> {
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: ListView(
+        controller: _scroll,
         padding: const EdgeInsets.all(16),
         children: [
           if (_errors.isNotEmpty) _ErrorBanner(errors: _errors),
@@ -192,6 +298,19 @@ class _ReportEditPageState extends ConsumerState<ReportEditPage> {
             onAdd: () => setState(() => _materials.add(_MaterialLineForm())),
           ),
           for (var i = 0; i < _materials.length; i++) _materialCard(i),
+
+          const SizedBox(height: 24),
+          _SectionHeader(
+            title: 'Photos',
+            actionLabel: 'Add photo',
+            onAdd: _choosePhotoSource,
+          ),
+          _PhotoGrid(
+            photos: _photos,
+            store: ref.read(photoStoreProvider),
+            onRemove: _removePhoto,
+          ),
+
         ],
       ),
       // 按钮固定在底部，不随列表滚动
@@ -393,6 +512,7 @@ class _EquipmentLineForm {
       );
 
   void dispose() {
+    
     code.dispose();
     hours.dispose();
     operator.dispose();
@@ -432,3 +552,57 @@ class _MaterialLineForm {
 
 /// 18.0 显示为 "18"，6.5 显示为 "6.5"
 String _formatNumber(double n) => n == n.roundToDouble() ? n.toInt().toString() : n.toString();
+
+
+/// 照片缩略图网格，每张右上角有删除按钮
+class _PhotoGrid extends StatelessWidget {
+  const _PhotoGrid({required this.photos, required this.store, required this.onRemove});
+
+  final List<ReportPhoto> photos;
+  final PhotoStore store;
+  final void Function(int index) onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    if (photos.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text('No photos yet.'),
+      );
+    }
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (var i = 0; i < photos.length; i++)
+          Stack(
+            key: ValueKey(photos[i].id),
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.file(
+                  store.fileFor(photos[i].fileName),
+                  width: 96,
+                  height: 96,
+                  fit: BoxFit.cover,
+                  // 只按缩略图尺寸解码，不把 1600 像素的原图整张放进内存
+                  cacheWidth: 192,
+                ),
+              ),
+              Positioned(
+                top: 0,
+                right: 0,
+                child: IconButton.filledTonal(
+                  tooltip: 'Remove photo',
+                  iconSize: 16,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close),
+                  onPressed: () => onRemove(i),
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
