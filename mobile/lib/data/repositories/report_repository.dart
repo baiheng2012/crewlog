@@ -1,0 +1,205 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../domain/report.dart';
+import '../db/app_database.dart';
+import '../db/tables.dart';
+
+/// 生成唯一 ID 的函数（生产用 UUID v4，测试用可预测的序号）
+typedef IdGenerator = String Function();
+
+/// 获取当前时间的函数（测试里固定时间，断言才稳定）
+typedef Clock = DateTime Function();
+
+/// 日报仓储：界面读写日报的唯一入口，负责草稿、提交和发件箱规则。
+class ReportRepository {
+  ReportRepository(this._db, {IdGenerator? newId, Clock? now})
+      : _newId = newId ?? const Uuid().v4,
+        _now = now ?? DateTime.now;
+
+  final AppDatabase _db;
+  final IdGenerator _newId;
+  final Clock _now;
+
+  /// 创建一份新的空白日报（只在内存中，调用 saveDraft/submit 才落盘）
+  DailyReport newReport({required String crewId, required DateTime date}) => DailyReport(
+        id: _newId(),
+        crewId: crewId,
+        reportDate: DailyReport.formatDate(date),
+        localUpdatedAt: _now(),
+      );
+
+  /// 保存草稿：不校验、不入队
+  Future<DailyReport> saveDraft(DailyReport report) {
+    return _db.transaction(() async {
+      final saved = report.withSyncState(
+        status: SyncStatus.draft,
+        serverVersion: await _currentServerVersion(report.id),
+        localUpdatedAt: _now(),
+      );
+      await _writeReport(saved);
+      return saved;
+    });
+  }
+
+  /// 提交：校验通过后，在同一事务内写日报并写发件箱。
+  /// 任一步失败，整个事务回滚，不会出现“存了但没排队”。
+  Future<DailyReport> submit(DailyReport report) async {
+    final errors = report.validate();
+    if (errors.isNotEmpty) {
+      throw ReportValidationException(errors);
+    }
+
+    return _db.transaction(() async {
+      final saved = report.withSyncState(
+        status: SyncStatus.pending,
+        serverVersion: await _currentServerVersion(report.id),
+        localUpdatedAt: _now(),
+      );
+      await _writeReport(saved);
+      await _enqueue(saved);
+      return saved;
+    });
+  }
+
+  /// 读取一份完整日报（含明细行）；不存在返回 null
+  Future<DailyReport?> getReport(String id) async {
+    final header = await (_db.select(_db.dailyReports)..where((r) => r.id.equals(id)))
+        .getSingleOrNull();
+    if (header == null) return null;
+
+    final equipment = await (_db.select(_db.reportEquipment)
+          ..where((e) => e.reportId.equals(id))
+          ..orderBy([(e) => OrderingTerm.asc(e.sortOrder)]))
+        .get();
+    final materials = await (_db.select(_db.reportMaterials)
+          ..where((m) => m.reportId.equals(id))
+          ..orderBy([(m) => OrderingTerm.asc(m.sortOrder)]))
+        .get();
+
+    return DailyReport(
+      id: header.id,
+      crewId: header.crewId,
+      reportDate: header.reportDate,
+      notes: header.notes,
+      equipment: [
+        for (final e in equipment)
+          EquipmentLine(equipmentCode: e.equipmentCode, hours: e.hours, operatorName: e.operatorName),
+      ],
+      materials: [
+        for (final m in materials)
+          MaterialLine(
+            material: m.material,
+            quantity: m.quantity,
+            unit: m.unit,
+            deliveryTicket: m.deliveryTicket,
+          ),
+      ],
+      syncStatus: header.syncStatus,
+      serverVersion: header.serverVersion,
+      localUpdatedAt: header.localUpdatedAt,
+    );
+  }
+
+  /// 列表页用：数据库一变化就推送新列表（drift 的响应式查询）
+  Stream<List<ReportSummary>> watchSummaries() {
+    final query = _db.select(_db.dailyReports)
+      ..orderBy([
+        (r) => OrderingTerm.desc(r.reportDate),
+        (r) => OrderingTerm.desc(r.localUpdatedAt),
+      ]);
+    return query.watch().map((rows) => [
+          for (final r in rows)
+            ReportSummary(
+              id: r.id,
+              crewId: r.crewId,
+              reportDate: r.reportDate,
+              syncStatus: r.syncStatus,
+              localUpdatedAt: r.localUpdatedAt,
+            ),
+        ]);
+  }
+
+  // ---------- 以下为内部实现 ----------
+
+  /// 以数据库里的版本号为准，而不是界面传进来的（界面手里的对象可能是旧的）
+  Future<int?> _currentServerVersion(String reportId) async {
+    final row = await (_db.select(_db.dailyReports)..where((r) => r.id.equals(reportId)))
+        .getSingleOrNull();
+    return row?.serverVersion;
+  }
+
+  /// 写表头（存在则更新），明细行整体替换：先删后插。
+  /// 与服务端“整份日报替换”的语义一致。
+  Future<void> _writeReport(DailyReport r) async {
+    await _db.into(_db.dailyReports).insertOnConflictUpdate(
+          DailyReportsCompanion.insert(
+            id: r.id,
+            crewId: r.crewId,
+            reportDate: r.reportDate,
+            notes: Value(r.notes),
+            syncStatus: r.syncStatus,
+            serverVersion: Value(r.serverVersion),
+            localUpdatedAt: r.localUpdatedAt,
+          ),
+        );
+
+    await (_db.delete(_db.reportEquipment)..where((e) => e.reportId.equals(r.id))).go();
+    await (_db.delete(_db.reportMaterials)..where((m) => m.reportId.equals(r.id))).go();
+
+    for (var i = 0; i < r.equipment.length; i++) {
+      final line = r.equipment[i];
+      await _db.into(_db.reportEquipment).insert(
+            ReportEquipmentCompanion.insert(
+              reportId: r.id,
+              sortOrder: i,
+              equipmentCode: line.equipmentCode,
+              hours: line.hours,
+              operatorName: Value(line.operatorName),
+            ),
+          );
+    }
+    for (var i = 0; i < r.materials.length; i++) {
+      final line = r.materials[i];
+      await _db.into(_db.reportMaterials).insert(
+            ReportMaterialsCompanion.insert(
+              reportId: r.id,
+              sortOrder: i,
+              material: line.material,
+              quantity: line.quantity,
+              unit: line.unit,
+              deliveryTicket: Value(line.deliveryTicket),
+            ),
+          );
+    }
+  }
+
+  /// 入队或合并：已有 queued 操作就更新其内容（op_id 不变）；
+  /// 否则（没有，或只有 inFlight 的）新建一条，生成新的 op_id。
+  Future<void> _enqueue(DailyReport saved) async {
+    final payload = jsonEncode(saved.toSyncPayload());
+
+    final queued = await (_db.select(_db.outbox)
+          ..where((o) => o.reportId.equals(saved.id) & o.state.equalsValue(OutboxState.queued)))
+        .getSingleOrNull();
+
+    if (queued != null) {
+      await (_db.update(_db.outbox)..where((o) => o.seq.equals(queued.seq)))
+          .write(OutboxCompanion(payloadJson: Value(payload)));
+      return;
+    }
+
+    await _db.into(_db.outbox).insert(
+          OutboxCompanion.insert(
+            opId: _newId(),
+            reportId: saved.id,
+            payloadJson: payload,
+            baseVersion: Value(saved.serverVersion),
+            state: OutboxState.queued,
+            createdAt: _now(),
+          ),
+        );
+  }
+}

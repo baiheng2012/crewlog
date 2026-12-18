@@ -22,4 +22,4 @@
 ## Commands
 - docker compose up -d
 - cd server; dotnet test
-- cd mobile; flutter analyze; flutter test
+- cd mobile; dart run build_runner build --delete-conflicting-outputs; flutter analyze; flutter test
