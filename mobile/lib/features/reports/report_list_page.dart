@@ -1,0 +1,56 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/providers.dart';
+import 'sync_status_badge.dart';
+
+/// 日报列表页：按日期倒序，点击进入编辑，右下角新建
+class ReportListPage extends ConsumerWidget {
+  const ReportListPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // watch：数据库一变，这里就拿到新值并重建
+    final summaries = ref.watch(reportSummariesProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Daily reports')),
+      // AsyncValue 的三种状态分别渲染
+      body: summaries.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(child: Text('Could not load reports: $error')),
+        data: (items) {
+          if (items.isEmpty) {
+            return const Center(child: Text('No reports yet. Tap + to create one.'));
+          }
+          return ListView.separated(
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (context, i) {
+              final r = items[i];
+              return ListTile(
+                title: Text('${r.reportDate} · ${r.crewId}'),
+                subtitle: Text('Updated ${_formatTime(r.localUpdatedAt)}'),
+                trailing: SyncStatusBadge(status: r.syncStatus),
+                onTap: () => context.push('/reports/${r.id}'),
+              );
+            },
+          );
+        },
+      ),
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'New report',
+        onPressed: () => context.push('/reports/new'),
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+
+  /// 显示本地时间的“月-日 时:分”
+  static String _formatTime(DateTime t) {
+    final local = t.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(local.month)}-${two(local.day)} ${two(local.hour)}:${two(local.minute)}';
+  }
+}
