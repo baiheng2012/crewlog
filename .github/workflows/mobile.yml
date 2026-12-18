@@ -1,0 +1,50 @@
+# 移动端：Linux 上做静态检查、测试、Android 构建；macOS 上做 iOS 无签名构建（我们没有 Mac，iOS 只在这里验证）。
+name: mobile
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --debug
+      # 把 APK 作为构建产物保存，README 里可以链接过来
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crewlog-debug-apk
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+
+  ios:
+    # 先让便宜的 Linux 任务通过，再消耗 macOS runner 的时间
+    needs: android
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      # --no-codesign：不需要 Apple 开发者账号，只验证能编译
+      - run: flutter build ios --no-codesign --debug

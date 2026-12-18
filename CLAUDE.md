@@ -1,0 +1,25 @@
+# CrewLog – agent instructions
+
+## Ground rules
+- Every change must keep `flutter test` (mobile/) and `dotnet test` (server/) green. Run them before declaring a task done.
+- Sync protocol is specified in docs/sync-protocol.md. Do not change its behavior without updating that file and adding a test.
+- Never use last-write-wins. Version mismatch => 409 + SyncConflicts row.
+- Saving a report and enqueuing its outbox entry happen in one local transaction.
+- No device clock for ordering; server Version is the only ordering.
+
+## Style
+- Code comments in Chinese; user-facing strings, logs and API messages in English.
+- Dart: Riverpod for DI, drift for storage, SyncEngine stays pure Dart (no Flutter imports).
+- Flutter 3.50: import Material widgets from `package:material_ui/material_ui.dart`, never `package:flutter/material.dart` (deprecated since 3.47).
+- C#: Minimal APIs; domain logic in CrewLog.Domain with no EF Core dependency.
+- Target net10.0 (LTS). Framework-bound Microsoft.* packages (ASP.NET Core, EF Core) must be pinned to 10.0.x; never take 11.x.
+- Small commits, Conventional Commits messages.
+
+## Dev environment
+- Windows host. Flutter + Android emulator on Windows; SQL Server in Docker Desktop.
+- Android emulator reaches the host API at http://10.0.2.2:5080.
+
+## Commands
+- docker compose up -d
+- cd server; dotnet test
+- cd mobile; flutter analyze; flutter test
