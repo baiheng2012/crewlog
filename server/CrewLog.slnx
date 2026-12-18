@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CrewLog.Api/CrewLog.Api.csproj" />
+    <Project Path="src/CrewLog.Domain/CrewLog.Domain.csproj" />
+    <Project Path="src/CrewLog.Infrastructure/CrewLog.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CrewLog.Api.Tests/CrewLog.Api.Tests.csproj" />
+  </Folder>
+</Solution>

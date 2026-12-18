@@ -1,0 +1,26 @@
+# 本地开发依赖：目前只有 SQL Server， 以后再加入 API 容器
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: crewlog-sql
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      # 从根目录 .env 读取，避免把密码写进仓库
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    ports:
+      - "1433:1433"
+    volumes:
+      # 数据持久化：容器删了数据还在；想清空就 docker compose down -v
+      - sqldata:/var/opt/mssql
+    healthcheck:
+      # 用容器内自带的 sqlcmd 执行 SELECT 1；-C 表示信任自签名证书
+      # $$ 是 compose 的转义，让变量在容器内部展开
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+volumes:
+  sqldata:
