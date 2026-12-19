@@ -195,6 +195,20 @@ void main() {
       expect(rows[1].uploadStatus, PhotoUploadStatus.pending);
     });
 
+    test('does not coalesce into an operation that has already been attempted', () async {
+      final report = sampleReport();
+      await repo.submit(report);
+      final first = (await outboxRows()).single;
+      // 模拟：发送过一次但失败，已被放回 queued 等待重试
+      await (db.update(db.outbox)..where((o) => o.seq.equals(first.seq)))
+          .write(const OutboxCompanion(attempts: Value(1)));
+
+      await repo.submit(report.copyWith(notes: 'Edited after a failed send'));
+
+      final ops = await outboxRows();
+      expect(ops, hasLength(2));
+      expect(jsonDecode(ops[0].payloadJson)['notes'], 'North pad excavation'); // 原内容没被改
+    });
 
   });
 }

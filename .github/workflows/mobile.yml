@@ -24,7 +24,7 @@ jobs:
           cache: true
       - run: flutter pub get
       # 生成 drift 代码（*.g.dart 不提交到仓库）
-      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: dart run build_runner build 
       - run: flutter analyze
       - run: flutter test
       - run: flutter build apk --debug
@@ -49,6 +49,6 @@ jobs:
           cache: true
       - run: flutter pub get
       # 生成 drift 代码（*.g.dart 不提交到仓库）
-      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: dart run build_runner build 
       # --no-codesign：不需要 Apple 开发者账号，只验证能编译
       - run: flutter build ios --no-codesign --debug

@@ -6,12 +6,12 @@ import 'package:uuid/uuid.dart';
 import '../../domain/report.dart';
 import '../db/app_database.dart';
 import '../db/tables.dart';
-
+import '../../core/clock.dart';
 /// 生成唯一 ID 的函数（生产用 UUID v4，测试用可预测的序号）
-typedef IdGenerator = String Function();
+///typedef IdGenerator = String Function();
 
 /// 获取当前时间的函数（测试里固定时间，断言才稳定）
-typedef Clock = DateTime Function();
+///typedef Clock = DateTime Function();
 
 /// 日报仓储：界面读写日报的唯一入口，负责草稿、提交和发件箱规则。
 class ReportRepository {
@@ -213,10 +213,15 @@ class ReportRepository {
   Future<void> _enqueue(DailyReport saved) async {
     final payload = jsonEncode(saved.toSyncPayload());
 
+  /// 入队或合并：已有“未发送过”的 queued 操作就更新其内容（op_id 不变）；
+  /// 否则新建一条，生成新的 op_id。
     final queued = await (_db.select(_db.outbox)
-          ..where((o) => o.reportId.equals(saved.id) & o.state.equalsValue(OutboxState.queued)))
+          ..where((o) =>
+              o.reportId.equals(saved.id) &
+              o.state.equalsValue(OutboxState.queued) &
+              o.attempts.equals(0)))
         .getSingleOrNull();
-
+        
     if (queued != null) {
       await (_db.update(_db.outbox)..where((o) => o.seq.equals(queued.seq)))
           .write(OutboxCompanion(payloadJson: Value(payload)));

@@ -9,6 +9,9 @@
 - Photo files are stored by file name relative to the photos directory; never persist absolute paths.
 - Delete photo files only after the database change that removes them has committed.
 - Database schema changes bump schemaVersion and add an `if (from < N)` step in onUpgrade; never edit a released step.
+- An outbox operation that has been attempted (attempts > 0) is immutable; later edits create a new operation.
+- After an operation is accepted, queued operations for the same report are rebased onto the returned version.
+- The sync engine sends strictly in seq order; a backing-off head operation blocks the queue.
 
 ## Style
 - Code comments in Chinese; user-facing strings, logs and API messages in English.
@@ -24,4 +27,4 @@
 
 ## Commands
 - docker compose up -d
-- cd mobile; dart run build_runner build --delete-conflicting-outputs; flutter analyze; flutter test
+- cd mobile; dart run build_runner builds; flutter analyze; flutter test
