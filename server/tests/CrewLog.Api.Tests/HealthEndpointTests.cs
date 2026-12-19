@@ -8,8 +8,11 @@ namespace CrewLog.Api.Tests;
 // 不需要真的监听端口。后面的同步协议测试都会沿用这个模式。
 //public class HealthEndpointTests(WebApplicationFactory<Program> factory)
 //    : IClassFixture<WebApplicationFactory<Program>>
+//public class HealthEndpointTests(CrewLogApiFactory factory)
+//    : IClassFixture<CrewLogApiFactory>
+[Collection(ApiCollection.Name)]
 public class HealthEndpointTests(CrewLogApiFactory factory)
-    : IClassFixture<CrewLogApiFactory>
+
 {
     [Fact]
     public async Task Health_returns_ok_status()

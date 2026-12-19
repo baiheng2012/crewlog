@@ -7,7 +7,7 @@ namespace CrewLog.Infrastructure;
 public static class DependencyInjection
 {
     /// 注册数据库。connectionString 是一个函数，第一次真正创建 DbContext 时才调用：
-    /// 不碰数据库的测试（比如健康检查）就不需要配置连接字符串
+    /// 不碰数据库的测试就不需要配置连接字符串
     public static IServiceCollection AddCrewLogInfrastructure(
         this IServiceCollection services, Func<IServiceProvider, string> connectionString)
     {
@@ -23,5 +23,27 @@ public static class DependencyInjection
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CrewLogDbContext>();
         await db.Database.MigrateAsync(cancellationToken);
+    }
+
+    /// 确保某台设备已登记（开发环境的演示设备用）；已存在就什么都不做
+    public static async Task EnsureDeviceAsync(
+        this IServiceProvider services, string deviceId, string name, string apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CrewLogDbContext>();
+        if (await db.Devices.AnyAsync(d => d.Id == deviceId, cancellationToken))
+        {
+            return;
+        }
+
+        db.Devices.Add(new Device
+        {
+            Id = deviceId,
+            Name = name,
+            ApiKeyHash = DeviceKeys.Hash(apiKey),
+            CreatedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync(cancellationToken);
     }
 }
