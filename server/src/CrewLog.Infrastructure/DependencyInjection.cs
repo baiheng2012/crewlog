@@ -1,6 +1,9 @@
 using CrewLog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using CrewLog.Infrastructure.Photos;
+
+
 
 namespace CrewLog.Infrastructure;
 
@@ -15,6 +18,15 @@ public static class DependencyInjection
             options.UseSqlServer(connectionString(sp)));
         return services;
     }
+
+    /// 注册本地磁盘照片存储。路径同样延迟到第一次使用时才读取，测试可以换成临时目录
+    public static IServiceCollection AddLocalPhotoStorage(
+        this IServiceCollection services, Func<IServiceProvider, string> rootPath)
+    {
+        services.AddSingleton<IPhotoStorage>(sp => new LocalPhotoStorage(rootPath(sp)));
+        return services;
+    }
+
 
     /// 执行所有未应用的迁移
     public static async Task MigrateCrewLogDatabaseAsync(

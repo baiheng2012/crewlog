@@ -19,6 +19,13 @@ public sealed class CrewLogApiFactory : WebApplicationFactory<Program>, IAsyncLi
         new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
 
     private string _connectionString = "";
+    // 每次测试运行一个独立的照片临时目录
+    private readonly string _photoRoot =
+        Path.Combine(Path.GetTempPath(), $"crewlog-photos-{Guid.NewGuid():N}");
+
+    public string PhotoRoot => _photoRoot;
+
+
 
     public async Task InitializeAsync()
     {
@@ -30,6 +37,7 @@ public sealed class CrewLogApiFactory : WebApplicationFactory<Program>, IAsyncLi
             InitialCatalog = "CrewLogTests",
         }.ConnectionString;
 
+    
         await using var db = CreateDbContext();
         await db.Database.MigrateAsync(); // 用真实的迁移建库，顺便验证迁移本身
         db.Devices.Add(new Device
@@ -46,7 +54,13 @@ public sealed class CrewLogApiFactory : WebApplicationFactory<Program>, IAsyncLi
     {
         await base.DisposeAsync();
         await _sql.DisposeAsync();
+        if (Directory.Exists(_photoRoot))
+        {
+            Directory.Delete(_photoRoot, recursive: true);
+        }
     }
+
+
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -55,6 +69,7 @@ public sealed class CrewLogApiFactory : WebApplicationFactory<Program>, IAsyncLi
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:CrewLog"] = _connectionString,
+                ["Photos:RootPath"] = _photoRoot,                
             }));
     }
 
