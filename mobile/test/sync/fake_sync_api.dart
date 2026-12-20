@@ -70,23 +70,3 @@ class FakeSyncApi implements SyncApi {
   }
 }
 
-/// 永远连不上服务器：页面测试里让日报保持 Pending sync 状态
-class AlwaysOfflineSyncApi implements SyncApi {
-  @override
-  Future<PushResult> pushReport({
-    required String reportId,
-    required String opId,
-    required int? baseVersion,
-    required Map<String, Object?> payload,
-  }) async =>
-      throw SyncTransientException('Offline (test)');
-
-  @override
-  Future<PhotoUploadResult> uploadPhoto({
-    required String reportId,
-    required String photoId,
-    required List<int> bytes,
-    required String sha256,
-  }) async =>
-      throw SyncTransientException('Offline (test)');
-}

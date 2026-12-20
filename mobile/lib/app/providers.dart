@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/db/app_database.dart';
 import '../data/repositories/report_repository.dart';
 import '../domain/report.dart';
+import '../data/repositories/sync_log_repository.dart'; // 放到文件顶部的 import 区
 
 import '../data/photos/photo_store.dart';
 
@@ -28,4 +29,17 @@ final reportRepositoryProvider = Provider<ReportRepository>(
 /// 列表页数据：数据库变化时自动推送新列表
 final reportSummariesProvider = StreamProvider<List<ReportSummary>>(
   (ref) => ref.watch(reportRepositoryProvider).watchSummaries(),
+);
+
+
+final syncLogRepositoryProvider = Provider<SyncLogRepository>(
+  (ref) => SyncLogRepository(ref.watch(databaseProvider)),
+);
+
+final syncLogProvider = StreamProvider<List<SyncLogEntry>>(
+  (ref) => ref.watch(syncLogRepositoryProvider).watchRecent(),
+);
+
+final photoUploadCountsProvider = StreamProvider<({int pending, int failed})>(
+  (ref) => ref.watch(syncLogRepositoryProvider).watchPhotoCounts(),
 );

@@ -64,13 +64,17 @@ class SyncEngine {
 
   Future<SyncRunResult>? _running;
 
-  /// 运行一次同步。单飞：已有运行中的同步时，返回同一个 Future，不会并发发送
-  Future<SyncRunResult> runOnce() {
-    return _running ??= _run().whenComplete(() => _running = null);
+  /// 运行一次同步。单飞：已有运行中的同步时，返回同一个 Future。
+  /// ignoreBackoff：用户主动同步或网络刚恢复时，不等退避时间到，立即重试
+  Future<SyncRunResult> runOnce({bool ignoreBackoff = false}) {
+    return _running ??= _run(ignoreBackoff).whenComplete(() => _running = null);
   }
 
-  Future<SyncRunResult> _run() async {
+  Future<SyncRunResult> _run(bool ignoreBackoff) async {
     await _recoverInterruptedOps();
+    if (ignoreBackoff) {
+      await _clearBackoff();
+    }
 
     var accepted = 0, conflicts = 0, rejected = 0;
     SyncRunResult result({DateTime? retryAt, bool authRequired = false, int photos = 0}) =>
@@ -127,6 +131,13 @@ class SyncEngine {
     await (_db.update(_db.outbox)..where((o) => o.state.equalsValue(OutboxState.inFlight)))
         .write(const OutboxCompanion(state: Value(OutboxState.queued)));
   }
+
+  /// 清除所有排队操作的退避时间（attempts 不清零，之后再失败时退避照样递增）
+  Future<void> _clearBackoff() async {
+    await (_db.update(_db.outbox)..where((o) => o.state.equalsValue(OutboxState.queued)))
+        .write(const OutboxCompanion(nextAttemptAt: Value(null)));
+  }
+
 
   Future<OutboxEntry?> _nextQueuedOp() {
     return (_db.select(_db.outbox)

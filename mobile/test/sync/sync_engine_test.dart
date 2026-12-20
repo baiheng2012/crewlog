@@ -217,5 +217,16 @@ void main() {
     expect(row.uploadStatus, PhotoUploadStatus.failed);
   });
 
+  test('ignoreBackoff retries immediately instead of waiting', () async {
+    final report = await submitNew();
+    api.scriptPush(SyncTransientException('Offline'));
+    await engine.runOnce(); // 失败，进入退避
 
+    // 不推进时间：用户点了 Sync now
+    final result = await engine.runOnce(ignoreBackoff: true);
+
+    expect(result.accepted, 1);
+    expect((await repo.getReport(report.id))!.syncStatus, SyncStatus.synced);
+  });
+  
 }

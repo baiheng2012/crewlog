@@ -5,30 +5,20 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/api/dio_sync_api.dart';
+import '../sync/simulated_offline_sync_api.dart';
 import '../sync/sync_api.dart';
 import '../sync/sync_coordinator.dart';
 import '../sync/sync_engine.dart';
 import 'providers.dart';
+import 'settings.dart';
 
-/// 同步服务器配置。下一步改为在设置页可编辑并持久化
-class SyncConfig {
-  const SyncConfig({required this.baseUrl, required this.deviceKey});
-  final String baseUrl;
-  final String deviceKey;
-}
-
-final syncConfigProvider = Provider<SyncConfig>(
-  (ref) => const SyncConfig(
-    // Android 模拟器里，10.0.2.2 指向电脑本机的 localhost
-    baseUrl: 'http://10.0.2.2:5080',
-    // 与后端 appsettings.Development.json 里的演示设备 Key 一致
-    deviceKey: 'dev-only-device-key',
-  ),
-);
-
+/// 同步 API：由设置决定用真实 HTTP，还是“模拟离线”
 final syncApiProvider = Provider<SyncApi>((ref) {
-  final config = ref.watch(syncConfigProvider);
-  return DioSyncApi(baseUrl: config.baseUrl, deviceKey: config.deviceKey);
+  final settings = ref.watch(syncSettingsProvider);
+  if (settings.simulateOffline) {
+    return const SimulatedOfflineSyncApi();
+  }
+  return DioSyncApi(baseUrl: settings.baseUrl, deviceKey: settings.deviceKey);
 });
 
 final syncEngineProvider = Provider<SyncEngine>(
@@ -57,6 +47,7 @@ final syncWakeupsProvider = Provider<Stream<void>>((ref) {
   return controller.stream;
 });
 
+/// 设置变化时，API → 引擎 → 调度器会依次重建；新的调度器一创建就立即同步一次
 final syncCoordinatorProvider = Provider<SyncCoordinator>((ref) {
   final coordinator = SyncCoordinator(
     engine: ref.watch(syncEngineProvider),
@@ -64,8 +55,7 @@ final syncCoordinatorProvider = Provider<SyncCoordinator>((ref) {
     periodic: const Duration(seconds: 60),
   );
   ref.onDispose(coordinator.dispose);
-  // 第一次被使用时（列表页打开）立即同步一次
-  unawaited(coordinator.requestSync());
+  unawaited(coordinator.requestSync(force: true));
   return coordinator;
 });
 

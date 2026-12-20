@@ -106,7 +106,8 @@ class _ReportEditPageState extends ConsumerState<ReportEditPage> {
       if (submit) {
         await repo.submit(report);
         // 提交后立即尝试同步；有网络的话几秒内就会变成 Synced
-        unawaited(ref.read(syncCoordinatorProvider).requestSync());
+        //unawaited(ref.read(syncCoordinatorProvider).requestSync());
+        unawaited(ref.read(syncCoordinatorProvider).requestSync(force: true));
       } else {
              await repo.saveDraft(report);
       }

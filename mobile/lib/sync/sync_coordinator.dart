@@ -31,8 +31,10 @@ class SyncCoordinator {
     Duration? periodic,
     Clock? now,
   }) : _now = now ?? DateTime.now {
-    _wakeupSubscription = wakeups?.listen((_) => requestSync());
+    // 网络恢复、回到前台：环境变了，立即重试，不等退避
+    _wakeupSubscription = wakeups?.listen((_) => requestSync(force: true));
     if (periodic != null) {
+      // 后台轮询遵守退避
       _periodicTimer = Timer.periodic(periodic, (_) => requestSync());
     }
   }
@@ -47,15 +49,18 @@ class SyncCoordinator {
   SyncActivity _current = const SyncActivity();
   Future<void>? _running;
   bool _rerunRequested = false;
+  bool _forceNext = false;
   bool _disposed = false;
 
   SyncActivity get current => _current;
   Stream<SyncActivity> get changes => _changes.stream;
 
-  /// 请求一次同步。正在同步时不会并发运行，而是在本轮结束后再跑一轮，
-  /// 保证同步过程中刚提交的修改不会被漏掉
-  Future<void> requestSync() {
+  /// 请求一次同步。
+  /// force：跳过退避等待（用户操作、网络恢复、设置变更时使用）。
+  /// 正在同步时不会并发运行，而是在本轮结束后再跑一轮，保证刚提交的修改不会被漏掉
+  Future<void> requestSync({bool force = false}) {
     if (_disposed) return Future.value();
+    _forceNext = _forceNext || force;
     final running = _running;
     if (running != null) {
       _rerunRequested = true;
@@ -67,9 +72,11 @@ class SyncCoordinator {
   Future<void> _loop() async {
     do {
       _rerunRequested = false;
+      final force = _forceNext;
+      _forceNext = false;
       _emit(_current.copyWith(running: true));
       try {
-        final result = await _engine.runOnce();
+        final result = await _engine.runOnce(ignoreBackoff: force);
         _scheduleRetry(result.retryAt);
         _emit(SyncActivity(lastRunAt: _now(), lastResult: result));
       } catch (e) {
@@ -79,7 +86,7 @@ class SyncCoordinator {
     } while (_rerunRequested && !_disposed);
   }
 
-  /// 引擎说“某个时间再试”，就在那个时间自动触发一次
+  /// 引擎说“某个时间再试”，就在那个时间自动触发一次（遵守退避，不 force）
   void _scheduleRetry(DateTime? at) {
     _retryTimer?.cancel();
     _retryTimer = null;

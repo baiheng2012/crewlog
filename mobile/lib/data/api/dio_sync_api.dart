@@ -91,6 +91,22 @@ class DioSyncApi implements SyncApi {
     }
   }
 
+  /// 设置页的“测试连接”：请求参考数据接口，一次同时验证服务器地址和设备 Key
+  Future<({bool ok, String message})> checkConnection() async {
+    try {
+      final response = await _dio.get<Object?>('/api/v1/reference');
+      return switch (response.statusCode) {
+        200 => (ok: true, message: 'Connected. The device key was accepted.'),
+        401 || 403 => (ok: false, message: 'Server reachable, but the device key was rejected.'),
+        final code => (ok: false, message: 'Server responded with HTTP $code.'),
+      };
+    } on DioException catch (e) {
+      return (ok: false, message: 'Could not reach the server (${e.type.name}).');
+    }
+  }
+
+
+
   /// 网络层面的失败（连不上、超时、连接中断）统一转成暂时性异常
   Future<Response<Object?>> _send(Future<Response<Object?>> Function() request) async {
     try {

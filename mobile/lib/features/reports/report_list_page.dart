@@ -12,17 +12,24 @@ class ReportListPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // watch：数据库一变，这里就拿到新值并重建
     final summaries = ref.watch(reportSummariesProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Daily reports')),
+      appBar: AppBar(
+        title: const Text('Daily reports'),
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings),
+            onPressed: () => context.push('/settings'),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           // 同步状态条固定在顶部，不随列表滚动
           const SyncStatusBar(),
           Expanded(
-            // AsyncValue 的三种状态分别渲染
             child: summaries.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => Center(child: Text('Could not load reports: $error')),
