@@ -1,5 +1,13 @@
+
+
+/// 照片上传的结果。暂时性失败（断网、5xx）用异常表示，不在这里
+enum PhotoUploadResult {
+  uploaded, // 服务器已保存（包括重复上传）
+  rejected, // 服务器永久拒绝（过大、格式不对、内容冲突），重试也不会成功
+}
 /// 同步 API 的抽象。引擎只依赖这个接口：
 /// 真实实现（dio + HTTP）在接后端时写，测试里用可编排的假实现。
+
 abstract interface class SyncApi {
   /// 提交一份日报。baseVersion 为 null 表示新日报
   Future<PushResult> pushReport({
@@ -9,14 +17,20 @@ abstract interface class SyncApi {
     required Map<String, Object?> payload,
   });
 
+
+
   /// 上传一张照片。photoId 就是幂等键，重复上传是安全的
-  Future<void> uploadPhoto({
+  Future<PhotoUploadResult> uploadPhoto({
     required String reportId,
     required String photoId,
     required List<int> bytes,
     required String sha256,
   });
+
 }
+
+
+
 
 /// 服务器对一次提交的明确答复。sealed：switch 时编译器会检查是否覆盖了所有情况
 sealed class PushResult {

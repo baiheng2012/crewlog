@@ -44,18 +44,7 @@ enum _Outcome { accepted, conflict, rejected, retry, auth }
 /// 同步引擎：把发件箱里的操作按顺序发给服务器，再上传照片。
 /// 纯 Dart，不依赖 Flutter，所有场景都能在单元测试里覆盖。
 class SyncEngine {
-/*  SyncEngine({
-    required AppDatabase db,
-    required SyncApi api,
-    required PhotoStore photos,
-    Backoff? backoff,
-    Clock? now,
-  })  : _db = db,
-        _api = api,
-        _photos = photos,
-        _backoff = backoff ?? Backoff(),
-        _now = now ?? DateTime.now;
-*/
+
 
   SyncEngine({
     required this._db,
@@ -271,7 +260,7 @@ class SyncEngine {
         // 文件丢失：跳过，保持待上传状态（同步日志页会显示出来）
         continue;
       }
-      await _api.uploadPhoto(
+    /*  await _api.uploadPhoto(
         reportId: photo.reportId,
         photoId: photo.id,
         bytes: await file.readAsBytes(),
@@ -280,7 +269,26 @@ class SyncEngine {
       await (_db.update(_db.photos)..where((p) => p.id.equals(photo.id))).write(
         const PhotosCompanion(uploadStatus: Value(PhotoUploadStatus.uploaded)),
       );
-      uploaded++;
+      uploaded++;*/
+      final result = await _api.uploadPhoto(
+        reportId: photo.reportId,
+        photoId: photo.id,
+        bytes: await file.readAsBytes(),
+        sha256: photo.sha256,
+      );
+      // 被服务器永久拒绝的照片标记为失败，不再重试，也不阻塞后面的照片
+      final status = result == PhotoUploadResult.uploaded
+          ? PhotoUploadStatus.uploaded
+          : PhotoUploadStatus.failed;
+      await (_db.update(_db.photos)..where((p) => p.id.equals(photo.id)))
+          .write(PhotosCompanion(uploadStatus: Value(status)));
+      if (result == PhotoUploadResult.uploaded) {
+        uploaded++;
+      }
+
+
+
+
     }
     return uploaded;
   }

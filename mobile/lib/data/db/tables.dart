@@ -9,8 +9,8 @@ enum OutboxState {
   done, // 服务器已确认（保留一段时间便于排查）
 }
 
-/// 照片的上传状态（日报本体同步成功后才上传照片）
-enum PhotoUploadStatus { pending, uploaded }
+
+enum PhotoUploadStatus { pending, uploaded, failed }
 
 // 用 @DataClassName 给生成的行类改名，避免和领域模型 DailyReport 重名
 

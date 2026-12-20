@@ -25,7 +25,9 @@ class FakeSyncApi implements SyncApi {
   void scriptPush(Object resultOrException) => _pushScript.add(resultOrException);
 
   /// 安排下一次 uploadPhoto 抛出的异常
-  void scriptPhotoFailure(Exception e) => _photoScript.add(e);
+  ///void scriptPhotoFailure(Exception e) => _photoScript.add(e);
+  /// 安排下一次 uploadPhoto 的结果：PhotoUploadResult 直接返回，Exception 则抛出
+  void scriptPhoto(Object resultOrException) => _photoScript.add(resultOrException);
 
   @override
   Future<PushResult> pushReport({
@@ -50,16 +52,41 @@ class FakeSyncApi implements SyncApi {
     return PushAccepted(_nextVersion++);
   }
 
+
   @override
-  Future<void> uploadPhoto({
+  Future<PhotoUploadResult> uploadPhoto({
     required String reportId,
     required String photoId,
     required List<int> bytes,
     required String sha256,
   }) async {
     if (_photoScript.isNotEmpty) {
-      throw _photoScript.removeAt(0) as Exception;
+      final next = _photoScript.removeAt(0);
+      if (next is Exception) throw next;
+      return next as PhotoUploadResult;
     }
     uploadedPhotoIds.add(photoId);
+    return PhotoUploadResult.uploaded;
   }
+}
+
+/// 永远连不上服务器：页面测试里让日报保持 Pending sync 状态
+class AlwaysOfflineSyncApi implements SyncApi {
+  @override
+  Future<PushResult> pushReport({
+    required String reportId,
+    required String opId,
+    required int? baseVersion,
+    required Map<String, Object?> payload,
+  }) async =>
+      throw SyncTransientException('Offline (test)');
+
+  @override
+  Future<PhotoUploadResult> uploadPhoto({
+    required String reportId,
+    required String photoId,
+    required List<int> bytes,
+    required String sha256,
+  }) async =>
+      throw SyncTransientException('Offline (test)');
 }

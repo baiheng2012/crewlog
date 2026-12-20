@@ -201,4 +201,21 @@ void main() {
     final row = await (db.select(db.photos)..where((p) => p.reportId.equals(report.id))).getSingle();
     expect(row.uploadStatus, PhotoUploadStatus.uploaded);
   });
+
+  test('marks a photo rejected by the server as failed and moves on', () async {
+    final photo = await photos.save(Uint8List.fromList([1, 2, 3]));
+    await repo.submit(
+      repo.newReport(crewId: 'CREW-07', date: DateTime(2026, 12, 21)).copyWith(photos: [photo]),
+    );
+    api.scriptPhoto(PhotoUploadResult.rejected);
+
+    final result = await engine.runOnce();
+
+    expect(result.photosUploaded, 0);
+    expect(result.retryAt, isNull); // 永久拒绝不会触发重试
+    final row = await db.select(db.photos).getSingle();
+    expect(row.uploadStatus, PhotoUploadStatus.failed);
+  });
+
+
 }

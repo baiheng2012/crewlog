@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 仅 debug 构建允许明文 HTTP，用于连接本机开发服务器；release 构建必须用 HTTPS -->
+    <application android:usesCleartextTraffic="true" />
+
 </manifest>

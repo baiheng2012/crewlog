@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'dart:io';
 import 'package:crewlog/data/photos/photo_store.dart';
+import 'package:crewlog/app/sync_providers.dart';
+import '../sync/fake_sync_api.dart';
 
 
 void main() {
@@ -29,6 +31,10 @@ void main() {
           photoStoreProvider.overrideWithValue(
             PhotoStore(Directory.systemTemp.createTempSync('crewlog_test_')),
           ),
+          // 永远离线：日报保持 Pending sync，不会真的发网络请求
+          syncApiProvider.overrideWithValue(AlwaysOfflineSyncApi()),
+          // 不监听平台的网络状态和生命周期事件
+          syncWakeupsProvider.overrideWithValue(const Stream<void>.empty()),          
         ],
         child: const CrewLogApp(),
       );

@@ -6,6 +6,7 @@ import '../../app/demo_data.dart';
 import '../../app/providers.dart';
 import '../../data/repositories/report_repository.dart';
 import '../../domain/report.dart';
+import '../../app/sync_providers.dart';
 
 
 import 'dart:async';
@@ -104,8 +105,10 @@ class _ReportEditPageState extends ConsumerState<ReportEditPage> {
       final report = _buildReport();
       if (submit) {
         await repo.submit(report);
+        // 提交后立即尝试同步；有网络的话几秒内就会变成 Synced
+        unawaited(ref.read(syncCoordinatorProvider).requestSync());
       } else {
-        await repo.saveDraft(report);
+             await repo.saveDraft(report);
       }
 
       // 数据库已确认，现在可以安全删除被移除的旧照片文件

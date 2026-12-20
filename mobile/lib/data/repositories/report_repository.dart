@@ -129,6 +129,15 @@ class ReportRepository {
         ]);
   }
 
+  /// 待同步日报的数量，列表页顶部状态条用
+  Stream<int> watchPendingCount() {
+    final count = _db.dailyReports.id.count();
+    final query = _db.selectOnly(_db.dailyReports)
+      ..addColumns([count])
+      ..where(_db.dailyReports.syncStatus.equalsValue(SyncStatus.pending));
+    return query.map((row) => row.read(count) ?? 0).watchSingle();
+  }  
+
   // ---------- 以下为内部实现 ----------
 
   /// 以数据库里的版本号为准，而不是界面传进来的（界面手里的对象可能是旧的）
