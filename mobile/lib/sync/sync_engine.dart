@@ -169,9 +169,11 @@ class SyncEngine {
         case PushAccepted(:final version):
           await _onAccepted(op, version);
           return (_Outcome.accepted, null);
-        case PushConflict(:final kind, :final conflictId):
-          await _onConflict(op, kind, conflictId);
+
+        case final PushConflict conflict:
+          await _onConflict(op, conflict);
           return (_Outcome.conflict, null);
+
         case PushRejected(:final errors):
           await _onRejected(op, errors);
           return (_Outcome.rejected, null);
@@ -219,12 +221,12 @@ class SyncEngine {
     });
   }
 
-  Future<void> _onConflict(OutboxEntry op, String kind, String? conflictId) {
+  Future<void> _onConflict(OutboxEntry op, PushConflict conflict) {
     return _db.transaction(() async {
-      final suffix = conflictId == null ? '' : ' (conflict id: $conflictId)';
-      await _markDone(op.seq, error: 'Conflict: $kind$suffix');
+      final suffix = conflict.conflictId == null ? '' : ' (conflict id: ${conflict.conflictId})';
+      await _markDone(op.seq, error: 'Conflict: ${conflict.kind}$suffix');
 
-      // 同一日报后面的操作也作废：它们的基准版本已经过期，发出去也必然冲突。
+      // 同一日报后面的操作也作废：基准版本已过期，发出去必然冲突。
       // 日报行保存着最新内容，冲突处理完后会基于它重新提交
       await (_db.update(_db.outbox)
             ..where((o) =>
@@ -234,13 +236,21 @@ class SyncEngine {
             lastError: Value('Superseded by conflict'),
           ));
 
+      // 保存服务器的答复：冲突页用它显示对比；“保留我的”时以 serverVersion 为新的基准
+      final copy = conflict.serverCopy;
       await _updateReport(
         op.reportId,
-        const DailyReportsCompanion(syncStatus: Value(SyncStatus.conflict)),
+        DailyReportsCompanion(
+          syncStatus: const Value(SyncStatus.conflict),
+          conflictKind: Value(conflict.kind),
+          conflictServerVersion: Value(conflict.serverVersion),
+          conflictServerCopy: Value(copy == null ? null : jsonEncode(copy)),
+        ),
       );
     });
   }
 
+  
   Future<void> _onRejected(OutboxEntry op, List<String> errors) {
     return _db.transaction(() async {
       await _markDone(op.seq, error: 'Rejected: ${errors.join(' ')}');

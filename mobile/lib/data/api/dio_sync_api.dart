@@ -52,6 +52,8 @@ class DioSyncApi implements SyncApi {
         return PushConflict(
           kind: body?['kind'] as String? ?? 'version-conflict',
           conflictId: body?['conflictId'] as String?,
+          serverVersion: (body?['serverVersion'] as num?)?.toInt(),
+          serverCopy: body?['serverCopy'] as Map<String, dynamic>?,
         );
       case 400 || 422:
         return PushRejected(_errors(body, status));

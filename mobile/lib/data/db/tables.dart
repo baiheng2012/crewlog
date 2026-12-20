@@ -26,6 +26,15 @@ class DailyReports extends Table {
   IntColumn get serverVersion => integer().nullable()();
   DateTimeColumn get localUpdatedAt => dateTime()();
 
+  // ---- 冲突信息（schema v3）：服务器返回 409 时写入，处理冲突后清空 ----
+  // 'version-conflict' 或 'duplicate-crew-day'
+  TextColumn get conflictKind => text().nullable()();
+  // 冲突时服务器上的版本号：“保留我的”就以它为基准重新提交
+  IntColumn get conflictServerVersion => integer().nullable()();
+  // 服务器当前日报的 JSON 副本：对比页显示用，“采用服务器的”时用它覆盖本地
+  TextColumn get conflictServerCopy => text().nullable()();
+
+
   @override
   Set<Column> get primaryKey => {id};
 }

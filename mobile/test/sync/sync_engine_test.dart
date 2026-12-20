@@ -115,7 +115,13 @@ void main() {
 
   test('marks the report as conflict and drops later operations for it', () async {
     final report = await submitNew();
-    api.scriptPush(const PushConflict(kind: 'version-conflict', conflictId: 'c-1'));
+    api.scriptPush(const PushConflict(
+      kind: 'version-conflict',
+      conflictId: 'c-1',
+      serverVersion: 2,
+      serverCopy: {'version': 2, 'notes': 'Office edit'},
+    ));
+
     api.duringNextPush = () async {
       await repo.submit(report.copyWith(notes: 'Queued behind the conflict'));
     };
@@ -129,6 +135,15 @@ void main() {
     expect(ops[0].lastError, contains('c-1'));
     expect(ops[1].state, OutboxState.done);
     expect(ops[1].lastError, 'Superseded by conflict');
+
+    // 服务器的答复已保存，供冲突页使用
+    final row = await (db.select(db.dailyReports)..where((r) => r.id.equals(report.id))).getSingle();
+    expect(row.conflictKind, 'version-conflict');
+    expect(row.conflictServerVersion, 2);
+    expect(row.conflictServerCopy, contains('Office edit'));
+
+
+
   });
 
   test('marks a rejected report as failed and keeps sending the rest', () async {
@@ -228,5 +243,5 @@ void main() {
     expect(result.accepted, 1);
     expect((await repo.getReport(report.id))!.syncStatus, SyncStatus.synced);
   });
-  
+
 }

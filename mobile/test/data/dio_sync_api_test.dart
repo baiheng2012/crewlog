@@ -68,23 +68,29 @@ void main() {
       expect((request.data as Map)['crewId'], 'CREW-07');
     });
 
-    test('maps 409 problem details to a conflict', () async {
+    test('maps 409 problem details to a conflict with the server copy', () async {
       final api = apiReturning((_) => jsonResponse(
             409,
-            {'title': 'Conflict', 'kind': 'version-conflict', 'conflictId': 'c-9'},
+            {
+              'title': 'Conflict',
+              'kind': 'version-conflict',
+              'conflictId': 'c-9',
+              'serverVersion': 7,
+              'serverCopy': {'notes': 'Office edit'},
+            },
             type: 'application/problem+json',
           ));
 
-      final result = await push(api);
+      final result = await push(api) as PushConflict;
 
-      expect(
-        result,
-        isA<PushConflict>()
-            .having((r) => r.kind, 'kind', 'version-conflict')
-            .having((r) => r.conflictId, 'conflictId', 'c-9'),
-      );
+      expect(result.kind, 'version-conflict');
+      expect(result.conflictId, 'c-9');
+      expect(result.serverVersion, 7);
+      expect(result.serverCopy?['notes'], 'Office edit');
     });
 
+
+    
     test('maps 422 to a rejection carrying the server errors', () async {
       final api = apiReturning((_) => jsonResponse(
             422,

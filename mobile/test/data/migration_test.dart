@@ -30,7 +30,9 @@ void main() {
     final reports = await db.select(db.dailyReports).get();
     expect(reports.single.id, 'r1');
     expect(reports.single.serverVersion, 3);
+    expect(reports.single.conflictKind, isNull); // v3 新增的列
 
+    
     // 新表可用
     await db.into(db.photos).insert(PhotosCompanion.insert(
           id: 'p1',

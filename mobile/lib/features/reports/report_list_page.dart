@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/providers.dart';
 import '../sync/sync_status_bar.dart';
 import 'sync_status_badge.dart';
+import '../../domain/report.dart';
+
 
 /// 日报列表页：顶部同步状态条，下面按日期倒序列出日报，点击进入编辑，右下角新建
 class ReportListPage extends ConsumerWidget {
@@ -46,7 +48,14 @@ class ReportListPage extends ConsumerWidget {
                       title: Text('${r.reportDate} · ${r.crewId}'),
                       subtitle: Text('Updated ${_formatTime(r.localUpdatedAt)}'),
                       trailing: SyncStatusBadge(status: r.syncStatus),
-                      onTap: () => context.push('/reports/${r.id}'),
+                      // 冲突中的日报先进冲突处理页，不能直接编辑
+                      onTap: () => context.push(
+                        r.syncStatus == SyncStatus.conflict
+                            ? '/reports/${r.id}/conflict'
+                            : '/reports/${r.id}',
+                      ),
+
+
                     );
                   },
                 );

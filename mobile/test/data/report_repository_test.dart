@@ -211,4 +211,88 @@ void main() {
     });
 
   });
+
+
+  group('conflict resolution', () {
+    // 模拟引擎收到 409 后的状态
+    Future<void> markConflict(String reportId, Map<String, Object?> serverCopy) async {
+      await (db.update(db.outbox)..where((o) => o.reportId.equals(reportId)))
+          .write(const OutboxCompanion(state: Value(OutboxState.done)));
+      await (db.update(db.dailyReports)..where((r) => r.id.equals(reportId))).write(
+        DailyReportsCompanion(
+          syncStatus: const Value(SyncStatus.conflict),
+          conflictKind: const Value('version-conflict'),
+          conflictServerVersion: const Value(5),
+          conflictServerCopy: Value(jsonEncode(serverCopy)),
+        ),
+      );
+    }
+
+    Map<String, Object?> serverCopy({List<String> photoIds = const []}) => {
+          'version': 5,
+          'crewId': 'CREW-07',
+          'reportDate': '2026-12-21',
+          'notes': 'Office edit',
+          'equipment': [
+            {'equipmentCode': 'DZ-850', 'hours': 8, 'operatorName': 'M. Chen'},
+          ],
+          'materials': [],
+          'photoIds': photoIds,
+          'updatedAt': '2026-12-21T18:00:00+00:00',
+          'updatedByDevice': 'office',
+        };
+
+    test('getConflict returns the local report and the parsed server copy', () async {
+      final report = await repo.submit(sampleReport());
+      await markConflict(report.id, serverCopy());
+
+      final conflict = await repo.getConflict(report.id);
+
+      expect(conflict!.local.notes, 'North pad excavation');
+      expect(conflict.server!.notes, 'Office edit');
+      expect(conflict.server!.equipment.single.hours, 8);
+      expect(conflict.serverVersion, 5);
+    });
+
+    test('keep mine requeues the local content on top of the server version', () async {
+      final report = await repo.submit(sampleReport());
+      await markConflict(report.id, serverCopy());
+
+      await repo.resolveKeepMine(report.id);
+
+      final loaded = await repo.getReport(report.id);
+      expect(loaded!.syncStatus, SyncStatus.pending);
+      expect(loaded.serverVersion, 5);
+      expect(loaded.notes, 'North pad excavation');
+      final queued = (await outboxRows()).where((o) => o.state == OutboxState.queued).single;
+      expect(queued.baseVersion, 5);
+      // 冲突信息已清空
+      final row = await (db.select(db.dailyReports)..where((r) => r.id.equals(report.id))).getSingle();
+      expect(row.conflictKind, isNull);
+      expect(row.conflictServerCopy, isNull);
+    });
+
+    test('use server adopts the server content and returns photo files to delete', () async {
+      const p1 = ReportPhoto(id: 'p1', fileName: 'p1.jpg', sha256: 'h1', sizeBytes: 10);
+      const p2 = ReportPhoto(id: 'p2', fileName: 'p2.jpg', sha256: 'h2', sizeBytes: 20);
+      final report = await repo.submit(sampleReport().copyWith(photos: const [p1, p2]));
+      await markConflict(report.id, serverCopy(photoIds: ['p2']));
+
+      final removed = await repo.resolveUseServer(report.id);
+
+      expect(removed, ['p1.jpg']);
+      final loaded = await repo.getReport(report.id);
+      expect(loaded!.syncStatus, SyncStatus.synced);
+      expect(loaded.serverVersion, 5);
+      expect(loaded.notes, 'Office edit');
+      expect(loaded.equipment.single.equipmentCode, 'DZ-850');
+      expect([for (final p in loaded.photos) p.id], ['p2']);
+      expect(await repo.getConflict(report.id), isNull);
+    });
+  });
+
+
+
+
+
 }

@@ -5,6 +5,8 @@ import '../features/reports/report_edit_page.dart';
 import '../features/reports/report_list_page.dart';
 import '../features/settings/settings_page.dart';
 
+import '../features/reports/conflict_page.dart';
+
 /// 路由放在 Provider 里：每个 ProviderScope（每个测试）拿到全新的路由实例
 final routerProvider = Provider<GoRouter>(
   (ref) => GoRouter(
@@ -17,6 +19,10 @@ final routerProvider = Provider<GoRouter>(
           GoRoute(
             path: 'reports/new',
             builder: (context, state) => const ReportEditPage(),
+          ),
+          GoRoute(
+            path: 'reports/:id/conflict',
+            builder: (context, state) => ConflictPage(reportId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'reports/:id',

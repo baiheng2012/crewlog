@@ -45,15 +45,25 @@ final class PushAccepted extends PushResult {
 
 /// 409：版本冲突，或同一班组同一天已有日报
 final class PushConflict extends PushResult {
-  const PushConflict({required this.kind, this.conflictId});
+  const PushConflict({
+    required this.kind,
+    this.conflictId,
+    this.serverVersion,
+    this.serverCopy,
+  });
 
   /// 'version-conflict' 或 'duplicate-crew-day'
   final String kind;
 
-  /// 服务端冲突记录的 ID（办公室处理冲突时用）；重复日报没有这个 ID
+  /// 服务端冲突记录的 ID；重复日报没有
   final String? conflictId;
-}
 
+  /// 服务器当前的版本号；重复日报没有
+  final int? serverVersion;
+
+  /// 服务器当前的完整日报；重复日报没有
+  final Map<String, Object?>? serverCopy;
+}
 /// 400/422：服务器拒绝，重试也不会成功
 final class PushRejected extends PushResult {
   const PushRejected(this.errors);

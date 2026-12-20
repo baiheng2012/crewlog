@@ -138,6 +138,94 @@ class ReportRepository {
     return query.map((row) => row.read(count) ?? 0).watchSingle();
   }  
 
+  /// 读取冲突详情；不处于冲突状态时返回 null
+  Future<ReportConflict?> getConflict(String id) async {
+    final row = await _reportRow(id);
+    if (row == null || row.syncStatus != SyncStatus.conflict) return null;
+
+    final copyJson = row.conflictServerCopy;
+    return ReportConflict(
+      local: (await getReport(id))!,
+      // 升级到 v3 之前产生的冲突没有记录类型
+      kind: row.conflictKind ?? 'unknown',
+      serverVersion: row.conflictServerVersion,
+      server: copyJson == null
+          ? null
+          : ServerReportCopy.fromJson(jsonDecode(copyJson) as Map<String, dynamic>),
+    );
+  }
+
+  /// “保留我的”：以服务器当前版本为基准，重新提交本地内容（会覆盖服务器上的修改）。
+  /// 如果服务器在此期间又被修改，会再次冲突，而不是盲目覆盖
+  Future<DailyReport> resolveKeepMine(String reportId) {
+    return _db.transaction(() async {
+      final row = await _reportRow(reportId);
+      final serverVersion = row?.conflictServerVersion;
+      if (row == null ||
+          row.syncStatus != SyncStatus.conflict ||
+          row.conflictKind != 'version-conflict' ||
+          serverVersion == null) {
+        throw StateError('Report $reportId has no version conflict to resolve.');
+      }
+
+      final local = (await getReport(reportId))!;
+      final saved = local.withSyncState(
+        status: SyncStatus.pending,
+        serverVersion: serverVersion,
+        localUpdatedAt: _now(),
+      );
+      await _writeReport(saved); // 同时清空冲突信息
+      await _enqueue(saved); // baseVersion = 服务器当前版本
+      return saved;
+    });
+  }
+
+  /// “采用服务器的”：用服务器副本覆盖本地内容，直接标记为已同步。
+  /// 返回不再属于这份日报的本地照片文件名：调用方在事务提交后再删除文件
+  Future<List<String>> resolveUseServer(String reportId) {
+    return _db.transaction(() async {
+      final row = await _reportRow(reportId);
+      final copyJson = row?.conflictServerCopy;
+      final serverVersion = row?.conflictServerVersion;
+      if (row == null || copyJson == null || serverVersion == null) {
+        throw StateError('Report $reportId has no server copy to adopt.');
+      }
+
+      final server = ServerReportCopy.fromJson(jsonDecode(copyJson) as Map<String, dynamic>);
+      final local = (await getReport(reportId))!;
+
+      // 本地照片里，只保留服务器版本也引用了的
+      final serverPhotoIds = server.photoIds.toSet();
+      final keptPhotos = [for (final p in local.photos) if (serverPhotoIds.contains(p.id)) p];
+      final removedFiles = [
+        for (final p in local.photos) if (!serverPhotoIds.contains(p.id)) p.fileName,
+      ];
+
+      final adopted = local
+          .copyWith(
+            crewId: server.crewId,
+            reportDate: server.reportDate,
+            notes: server.notes,
+            equipment: server.equipment,
+            materials: server.materials,
+            photos: keptPhotos,
+          )
+          .withSyncState(status: SyncStatus.synced, serverVersion: serverVersion, localUpdatedAt: _now());
+      await _writeReport(adopted); // 同时清空冲突信息
+      return removedFiles;
+    });
+  }
+
+  Future<DailyReportRow?> _reportRow(String id) =>
+      (_db.select(_db.dailyReports)..where((r) => r.id.equals(id))).getSingleOrNull();
+
+
+
+
+
+
+
+
   // ---------- 以下为内部实现 ----------
 
   /// 以数据库里的版本号为准，而不是界面传进来的（界面手里的对象可能是旧的）
@@ -159,6 +247,11 @@ class ReportRepository {
             syncStatus: r.syncStatus,
             serverVersion: Value(r.serverVersion),
             localUpdatedAt: r.localUpdatedAt,
+            // 任何本地保存都表示用户已经处理了冲突（或者根本没有冲突），清空冲突信息
+            conflictKind: const Value(null),
+            conflictServerVersion: const Value(null),
+            conflictServerCopy: const Value(null),
+
           ),
         );
 

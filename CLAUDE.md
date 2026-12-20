@@ -12,6 +12,8 @@
 - An outbox operation that has been attempted (attempts > 0) is immutable; later edits create a new operation.
 - After an operation is accepted, queued operations for the same report are rebased onto the returned version.
 - The sync engine sends strictly in seq order; a backing-off head operation blocks the queue.
+- A 409 response is stored on the report row (conflict kind, server version, server copy). Any local save clears it.
+- "Keep mine" resubmits with the server's version as base; it never forces an overwrite. "Use server" adopts the server copy and marks the report synced.
 
 ## Style
 - Code comments in Chinese; user-facing strings, logs and API messages in English.
@@ -20,6 +22,9 @@
 - C#: Minimal APIs; domain logic in CrewLog.Domain with no EF Core dependency.
 - Target net10.0 (LTS). Framework-bound Microsoft.* packages (ASP.NET Core, EF Core) must be pinned to 10.0.x; never take 11.x.
 - Small commits, Conventional Commits messages.
+- Compare DateTime values with isAtSameMomentAs, never ==; drift returns local DateTime while computed values may be UTC.s
+- Never put an arrow function in the middle of a cascade chain; its body swallows the rest of the chain.
+- Test doubles (fakes, adapters) live under test/, never under lib/.
 
 ## Dev environment
 - Windows host. Flutter + Android emulator on Windows; SQL Server in Docker Desktop.

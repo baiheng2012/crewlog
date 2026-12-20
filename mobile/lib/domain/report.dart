@@ -224,3 +224,78 @@ class ReportValidationException implements Exception {
   @override
   String toString() => 'ReportValidationException: ${errors.join(' ')}';
 }
+
+
+/// 服务器在 409 冲突响应里发回的日报副本（对应服务端的 ReportDto）
+class ServerReportCopy {
+  const ServerReportCopy({
+    required this.version,
+    required this.crewId,
+    required this.reportDate,
+    required this.notes,
+    required this.equipment,
+    required this.materials,
+    required this.photoIds,
+    required this.updatedAt,
+    required this.updatedByDevice,
+  });
+
+  /// 宽松解析：字段缺失时给默认值，不让一个异常的服务器响应把冲突页弄崩
+  factory ServerReportCopy.fromJson(Map<String, dynamic> json) => ServerReportCopy(
+        version: (json['version'] as num?)?.toInt() ?? 0,
+        crewId: json['crewId'] as String? ?? '',
+        reportDate: json['reportDate'] as String? ?? '',
+        notes: json['notes'] as String? ?? '',
+        equipment: [
+          for (final e in (json['equipment'] as List? ?? const []))
+            EquipmentLine(
+              equipmentCode: e['equipmentCode'] as String? ?? '',
+              hours: (e['hours'] as num?)?.toDouble() ?? 0,
+              operatorName: e['operatorName'] as String? ?? '',
+            ),
+        ],
+        materials: [
+          for (final m in (json['materials'] as List? ?? const []))
+            MaterialLine(
+              material: m['material'] as String? ?? '',
+              quantity: (m['quantity'] as num?)?.toDouble() ?? 0,
+              unit: m['unit'] as String? ?? '',
+              deliveryTicket: m['deliveryTicket'] as String? ?? '',
+            ),
+        ],
+        photoIds: [for (final p in (json['photoIds'] as List? ?? const [])) p as String],
+        updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
+        updatedByDevice: json['updatedByDevice'] as String? ?? '',
+      );
+
+  final int version;
+  final String crewId;
+  final String reportDate;
+  final String notes;
+  final List<EquipmentLine> equipment;
+  final List<MaterialLine> materials;
+  final List<String> photoIds;
+  final DateTime? updatedAt;
+  final String updatedByDevice;
+}
+
+/// 一份处于冲突状态的日报：本地版本 + 服务器的答复
+class ReportConflict {
+  const ReportConflict({
+    required this.local,
+    required this.kind,
+    this.serverVersion,
+    this.server,
+  });
+
+  final DailyReport local;
+
+  /// 'version-conflict'、'duplicate-crew-day'，或旧数据里的 'unknown'
+  final String kind;
+  final int? serverVersion;
+
+  /// 只有版本冲突才有
+  final ServerReportCopy? server;
+
+  bool get isDuplicateCrewDay => kind == 'duplicate-crew-day';
+}

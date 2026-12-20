@@ -28,7 +28,7 @@ class AppDatabase extends _$AppDatabase {
 
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -38,9 +38,16 @@ class AppDatabase extends _$AppDatabase {
           if (from < 2) {
             await m.createTable(photos);
           }
+          if (from < 3) {
+            await m.addColumn(dailyReports, dailyReports.conflictKind);
+            await m.addColumn(dailyReports, dailyReports.conflictServerVersion);
+            await m.addColumn(dailyReports, dailyReports.conflictServerCopy);
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
+
+
 }

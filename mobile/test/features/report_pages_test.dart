@@ -13,6 +13,13 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'dart:convert';
+
+import 'package:crewlog/data/db/tables.dart';
+import 'package:crewlog/domain/report.dart';
+
+
+
 
 /// 内存中的设置存储：记录最后一次保存的内容，供断言
 class InMemorySettingsStore implements SettingsStore {
@@ -121,4 +128,53 @@ void main() {
     expect(find.textContaining('Simulated offline'), findsOneWidget);
     await unmount(tester);
   });
+
+  testWidgets('resolves a version conflict by keeping the server version', (tester) async {
+    final repo = ReportRepository(db);
+    await tester.runAsync(() async {
+      final report = await repo.submit(
+        repo.newReport(crewId: 'CREW-07', date: DateTime(2026, 12, 21)).copyWith(notes: 'Field notes'),
+      );
+      // 模拟引擎收到 409 后的状态
+      await db.update(db.outbox).write(const OutboxCompanion(state: Value(OutboxState.done)));
+      await (db.update(db.dailyReports)..where((r) => r.id.equals(report.id))).write(
+        DailyReportsCompanion(
+          syncStatus: const Value(SyncStatus.conflict),
+          conflictKind: const Value('version-conflict'),
+          conflictServerVersion: const Value(5),
+          conflictServerCopy: Value(jsonEncode({
+            'version': 5,
+            'crewId': 'CREW-07',
+            'reportDate': '2026-12-21',
+            'notes': 'Office notes',
+            'equipment': [],
+            'materials': [],
+            'photoIds': [],
+            'updatedByDevice': 'office',
+          })),
+        ),
+      );
+    });
+
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2026-12-21 · CREW-07'));
+    await tester.pumpAndSettle();
+
+    // 对比页同时显示两个版本
+    expect(find.text('Resolve conflict'), findsOneWidget);
+    expect(find.text('Field notes'), findsOneWidget);
+    expect(find.text('Office notes'), findsOneWidget);
+
+    await tester.tap(find.text('Use server version'));
+    await tester.pumpAndSettle();
+
+    // 回到列表，日报已同步
+    expect(find.text('Synced'), findsOneWidget);
+    await unmount(tester);
+  });
+
+
+
+
 }
