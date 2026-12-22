@@ -29,4 +29,21 @@ public class DailyReportTests
         Assert.Equal(new[] { "DZ-850", "EX-210" }, report.Equipment.Select(l => l.EquipmentCode));
         Assert.Equal("device-2", report.UpdatedByDevice);
     }
+
+    [Fact]
+    public void Apply_with_content_built_from_the_report_itself_keeps_the_lines()
+    {
+        var report = Samples.Existing();
+        // 办公室只改备注：其余内容直接用日报自己的集合
+        var content = new ReportContent(
+            report.CrewId, report.ReportDate, "Office note",
+            report.Equipment, report.Materials, report.PhotoIds);
+
+        report.Apply(content, "office", Samples.Now);
+
+        Assert.Single(report.Equipment);
+        Assert.Single(report.Materials);
+        Assert.Equal("Office note", report.Notes);
+    }
+
 }

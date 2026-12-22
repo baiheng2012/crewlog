@@ -35,21 +35,29 @@ public sealed class DailyReport
     /// 用新内容整体替换（与手机端“整份日报”语义一致），版本号 +1
     public void Apply(ReportContent content, string deviceId, DateTimeOffset now)
     {
+        // 先把新内容复制出来，再清空旧集合。
+        // content 有可能就是用本对象自己的集合构造的（比如办公室只改备注），
+        // 如果先 Clear，就会把要写入的内容也一起清空
+        var equipment = content.Equipment
+            .Select(l => new EquipmentLine(l.EquipmentCode, l.Hours, l.OperatorName))
+            .ToList();
+        var materials = content.Materials
+            .Select(l => new MaterialLine(l.Material, l.Quantity, l.Unit, l.DeliveryTicket))
+            .ToList();
+        var photoIds = content.PhotoIds.ToList();
+
         CrewId = content.CrewId;
         ReportDate = content.ReportDate;
         Notes = content.Notes;
-        PhotoIds = [.. content.PhotoIds];
-
-        // 复制成新的行对象：EF 会把旧行删除、新行插入，不会和请求对象共享实例
+        PhotoIds = photoIds;
         _equipment.Clear();
-        _equipment.AddRange(content.Equipment.Select(l =>
-            new EquipmentLine(l.EquipmentCode, l.Hours, l.OperatorName)));
+        _equipment.AddRange(equipment);
         _materials.Clear();
-        _materials.AddRange(content.Materials.Select(l =>
-            new MaterialLine(l.Material, l.Quantity, l.Unit, l.DeliveryTicket)));
+        _materials.AddRange(materials);
 
         Version++;
         UpdatedAt = now;
         UpdatedByDevice = deviceId;
     }
+
 }

@@ -41,4 +41,26 @@ public sealed class SyncConflict
         Status = ConflictStatus.Open,
         CreatedAt = now,
     };
+
+    /// 办公室决定保留服务器版本：日报不变，只关闭冲突
+    public void MarkKeptServer(string resolvedBy, DateTimeOffset now) =>
+        Close(ConflictStatus.KeptServer, resolvedBy, now);
+
+    /// 办公室决定采用现场版本：调用方负责把内容应用到日报上
+    public void MarkTookIncoming(string resolvedBy, DateTimeOffset now) =>
+        Close(ConflictStatus.TookIncoming, resolvedBy, now);
+
+    private void Close(ConflictStatus status, string resolvedBy, DateTimeOffset now)
+    {
+        if (Status != ConflictStatus.Open)
+        {
+            throw new InvalidOperationException($"Conflict {Id} has already been resolved.");
+        }
+        Status = status;
+        ResolvedBy = resolvedBy;
+        ResolvedAt = now;
+    }
+
+
+
 }

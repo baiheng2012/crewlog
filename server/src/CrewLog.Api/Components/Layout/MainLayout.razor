@@ -1,0 +1,29 @@
+@inherits LayoutComponentBase
+@inject OfficeService Office
+
+<header class="topbar">
+    <a class="brand" href="/office/reports">CrewLog Office</a>
+    <nav>
+        <NavLink href="/office/reports">Reports</NavLink>
+        <NavLink href="/office/conflicts">
+            Conflicts
+            @if (_openConflicts > 0)
+            {
+                <span class="badge warn">@_openConflicts</span>
+            }
+        </NavLink>
+    </nav>
+    <span class="demo-note">Demo project · simulated data</span>
+</header>
+
+<main>
+    @Body
+</main>
+
+@code {
+    private int _openConflicts;
+
+    // 每个页面都显示未处理冲突的数量，办公室人员不会漏看
+    protected override async Task OnInitializedAsync() =>
+        _openConflicts = await Office.CountOpenConflictsAsync();
+}

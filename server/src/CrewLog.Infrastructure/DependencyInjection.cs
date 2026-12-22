@@ -9,16 +9,17 @@ namespace CrewLog.Infrastructure;
 
 public static class DependencyInjection
 {
-    /// 注册数据库。connectionString 是一个函数，第一次真正创建 DbContext 时才调用：
-    /// 不碰数据库的测试就不需要配置连接字符串
+    /// 注册数据库。用工厂注册：Blazor 页面里布局和页面会并发查询，每个查询需要自己的 DbContext。
+    /// AddDbContextFactory 同时也注册了“每个请求一个”的 CrewLogDbContext，API 端点照常直接注入使用。
+    /// connectionString 是一个函数，第一次真正创建 DbContext 时才调用
     public static IServiceCollection AddCrewLogInfrastructure(
         this IServiceCollection services, Func<IServiceProvider, string> connectionString)
     {
-        services.AddDbContext<CrewLogDbContext>((sp, options) =>
+        services.AddDbContextFactory<CrewLogDbContext>((sp, options) =>
             options.UseSqlServer(connectionString(sp)));
         return services;
     }
-
+    
     /// 注册本地磁盘照片存储。路径同样延迟到第一次使用时才读取，测试可以换成临时目录
     public static IServiceCollection AddLocalPhotoStorage(
         this IServiceCollection services, Func<IServiceProvider, string> rootPath)

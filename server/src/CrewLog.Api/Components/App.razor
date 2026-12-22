@@ -1,0 +1,16 @@
+@* 整个办公室站点的 HTML 外壳 *@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="stylesheet" href="app.css" />
+    <HeadOutlet />
+</head>
+<body>
+    <Routes />
+    @* 增强导航和表单提交：页面切换时只替换内容，不整页刷新 *@
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>

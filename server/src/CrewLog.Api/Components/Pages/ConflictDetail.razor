@@ -1,0 +1,103 @@
+@page "/office/conflicts/{Id:guid}"
+@inject OfficeService Office
+
+<PageTitle>Conflict · CrewLog Office</PageTitle>
+
+@if (_view is null)
+{
+    <h1>Conflict not found</h1>
+    <p><a href="/office/conflicts">Back to conflicts</a></p>
+}
+else
+{
+    var conflict = _view.Conflict;
+    var current = _view.Current;
+    var incoming = _view.Incoming;
+
+    <h1>Conflict · @OfficeFormat.Date(current.ReportDate) · @current.CrewId</h1>
+    <p>
+        Device <strong>@conflict.DeviceId</strong> edited version @(conflict.BaseVersion?.ToString() ?? "(new)"),
+        but the server was already at version @conflict.ServerVersion.
+        The report is now at version @current.Version.
+    </p>
+
+    @if (_message is not null)
+    {
+        <p class="alert @(_ok ? "ok" : null)">@_message</p>
+    }
+
+    @if (conflict.Status != ConflictStatus.Open)
+    {
+        <p class="alert ok">
+            Resolved: @conflict.Status by @conflict.ResolvedBy
+            @if (conflict.ResolvedAt is { } resolvedAt)
+            {
+                <text> at @OfficeFormat.Time(resolvedAt)</text>
+            }
+        </p>
+    }
+
+    <table class="compare">
+        <thead>
+            <tr><th></th><th>Server (current)</th><th>Field device (incoming)</th></tr>
+        </thead>
+        <tbody>
+            @Row("Crew", current.CrewId, incoming.CrewId)
+            @Row("Date", OfficeFormat.Date(current.ReportDate), OfficeFormat.Date(incoming.ReportDate))
+            @Row("Notes", OfficeFormat.Text(current.Notes), OfficeFormat.Text(incoming.Notes))
+            @Row("Equipment", OfficeFormat.Equipment(current.Equipment), OfficeFormat.Equipment(incoming.Equipment))
+            @Row("Materials", OfficeFormat.Materials(current.Materials), OfficeFormat.Materials(incoming.Materials))
+            @Row("Photos", current.PhotoIds.Count.ToString(), incoming.PhotoIds.Count.ToString())
+        </tbody>
+    </table>
+
+    @if (conflict.Status == ConflictStatus.Open)
+    {
+        <div class="actions">
+            <form method="post" @formname="keep-server" @onsubmit="KeepServer">
+                <AntiforgeryToken />
+                <button type="submit" class="secondary">Keep server version</button>
+            </form>
+            <form method="post" @formname="take-incoming" @onsubmit="TakeIncoming">
+                <AntiforgeryToken />
+                <button type="submit">Use field version</button>
+            </form>
+        </div>
+        <p class="muted">
+            Keeping the server version leaves the report unchanged.
+            Using the field version saves it as a new server version.
+        </p>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ConflictDetailView? _view;
+    private string? _message;
+    private bool _ok;
+
+    protected override async Task OnInitializedAsync() =>
+        _view = await Office.GetConflictAsync(Id);
+
+    private Task KeepServer() => Resolve(Office.KeepServerAsync(Id));
+
+    private Task TakeIncoming() => Resolve(Office.TakeIncomingAsync(Id));
+
+    private async Task Resolve(Task<OfficeResult> action)
+    {
+        var result = await action;
+        _ok = result.Ok;
+        _message = result.Message;
+        // 重新读取，显示处理后的状态和最新版本
+        _view = await Office.GetConflictAsync(Id);
+    }
+
+    // 对比表的一行：内容不同时整行高亮
+    private static RenderFragment Row(string label, string server, string incoming) =>
+        @<tr class="@(server == incoming ? null : "diff")">
+            <th>@label</th>
+            <td>@server</td>
+            <td>@incoming</td>
+        </tr>;
+}

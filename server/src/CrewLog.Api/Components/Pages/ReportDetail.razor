@@ -1,0 +1,171 @@
+@page "/office/reports/{Id:guid}"
+@inject OfficeService Office
+@inject NavigationManager Nav
+
+<PageTitle>Report · CrewLog Office</PageTitle>
+
+@if (_view is null)
+{
+    <h1>Report not found</h1>
+    <p><a href="/office/reports">Back to reports</a></p>
+}
+else
+{
+    var report = _view.Report;
+
+    <h1>@OfficeFormat.Date(report.ReportDate) · @report.CrewId <small class="muted">@_view.CrewName</small></h1>
+    <p class="muted">
+        Version @report.Version · last changed by @report.UpdatedByDevice at @OfficeFormat.Time(report.UpdatedAt)
+    </p>
+
+    @if (_view.OpenConflictId is { } conflictId)
+    {
+        <p class="alert">
+            A field device submitted a conflicting version of this report.
+            <a href="/office/conflicts/@conflictId">Review the conflict</a>
+        </p>
+    }
+
+    <section class="card">
+        <h2>Equipment</h2>
+        @if (report.Equipment.Count == 0)
+        {
+            <p class="muted">No equipment recorded.</p>
+        }
+        else
+        {
+            <table>
+                <thead><tr><th>Equipment</th><th class="num">Hours</th><th>Operator</th></tr></thead>
+                <tbody>
+                    @foreach (var line in report.Equipment)
+                    {
+                        <tr>
+                            <td>@line.EquipmentCode</td>
+                            <td class="num">@OfficeFormat.Number(line.Hours)</td>
+                            <td>@OfficeFormat.Text(line.OperatorName)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    <section class="card">
+        <h2>Materials delivered</h2>
+        @if (report.Materials.Count == 0)
+        {
+            <p class="muted">No materials recorded.</p>
+        }
+        else
+        {
+            <table>
+                <thead>
+                    <tr><th>Material</th><th class="num">Quantity</th><th>Unit</th><th>Delivery ticket</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in report.Materials)
+                    {
+                        <tr>
+                            <td>@line.Material</td>
+                            <td class="num">@OfficeFormat.Number(line.Quantity)</td>
+                            <td>@line.Unit</td>
+                            <td>@OfficeFormat.Text(line.DeliveryTicket)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    <section class="card">
+        <h2>Site photos</h2>
+        @if (_view.Photos.Count == 0)
+        {
+            <p class="muted">No photos.</p>
+        }
+        else
+        {
+            <div class="photos">
+                @foreach (var photo in _view.Photos)
+                {
+                    @if (photo.Uploaded)
+                    {
+                        <a href="/office/photos/@photo.Id" target="_blank">
+                            <img src="/office/photos/@photo.Id" alt="Site photo" loading="lazy" />
+                        </a>
+                    }
+                    else
+                    {
+                        <div class="photo-missing">Not uploaded yet</div>
+                    }
+                }
+            </div>
+        }
+    </section>
+
+    <section class="card">
+        <h2>Notes</h2>
+        @if (Saved == 1)
+        {
+            <p class="alert ok">Notes saved.</p>
+        }
+        @if (_message is not null)
+        {
+            <p class="alert">@_message</p>
+        }
+        <EditForm Model="Edit" FormName="edit-notes" OnSubmit="SaveNotes" method="post">
+            <InputTextArea @bind-Value="Edit!.Notes" rows="4" />
+            @* 打开页面时的版本号：提交时用于乐观并发检查 *@
+            <input type="hidden" name="Edit.Version" value="@Edit.Version" />
+            <button type="submit">Save notes</button>
+        </EditForm>
+        <p class="muted">
+            Saving here creates a new server version. A field device that edits this report
+            offline will get a conflict when it syncs.
+        </p>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    // 保存成功后重定向回来时带上 ?saved=1，用于显示提示
+    [SupplyParameterFromQuery] public int? Saved { get; set; }
+
+    // POST 时由表单数据填充；GET 时为 null，在 OnInitializedAsync 里初始化
+    [SupplyParameterFromForm(FormName = "edit-notes")] private NotesEdit? Edit { get; set; }
+
+    private ReportDetailView? _view;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Edit ??= new NotesEdit();
+        _view = await Office.GetReportAsync(Id);
+        // Version == 0 说明不是表单提交：用数据库里的内容填充表单
+        if (_view is not null && Edit.Version == 0)
+        {
+            Edit.Notes = _view.Report.Notes;
+            Edit.Version = _view.Report.Version;
+        }
+    }
+
+    private async Task SaveNotes()
+    {
+        var result = await Office.UpdateNotesAsync(Id, Edit!.Version, Edit.Notes ?? "");
+        if (result.Ok)
+        {
+            // Post/Redirect/Get：刷新页面不会重复提交
+            Nav.NavigateTo($"/office/reports/{Id}?saved=1");
+            return;
+        }
+        _message = result.Message;
+        _view = await Office.GetReportAsync(Id);
+    }
+
+    public sealed class NotesEdit
+    {
+        public string? Notes { get; set; }
+        public int Version { get; set; }
+    }
+}

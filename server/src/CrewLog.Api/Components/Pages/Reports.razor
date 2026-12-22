@@ -1,0 +1,99 @@
+@page "/office/reports"
+@inject OfficeService Office
+
+<PageTitle>Reports · CrewLog Office</PageTitle>
+
+<h1>Daily reports</h1>
+
+@* 普通的 GET 表单：筛选条件出现在 URL 里，可以收藏、可以分享 *@
+<form method="get" class="filters">
+    <label>From <input type="date" name="from" value="@FromText" /></label>
+    <label>To <input type="date" name="to" value="@ToText" /></label>
+    <label>
+        Crew
+        <select name="crew">
+            <option value="">All crews</option>
+            @foreach (var crew in _view.Crews)
+            {
+                <option value="@crew.Id" selected="@(crew.Id == Crew)">@crew.Id · @crew.Name</option>
+            }
+        </select>
+    </label>
+    <button type="submit">Filter</button>
+    <a href="/office/reports">Clear</a>
+</form>
+
+@if (_view.EquipmentTotals.Count > 0)
+{
+    <section class="card">
+        <h2>Equipment hours in this view</h2>
+        <table>
+            <thead>
+                <tr><th>Equipment</th><th class="num">Hours</th><th class="num">Reports</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var total in _view.EquipmentTotals)
+                {
+                    <tr>
+                        <td>@total.EquipmentCode</td>
+                        <td class="num">@OfficeFormat.Number(total.Hours)</td>
+                        <td class="num">@total.Reports</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+}
+
+@if (_view.Rows.Count == 0)
+{
+    <p class="muted">No reports match these filters.</p>
+}
+else
+{
+    <table class="grid">
+        <thead>
+            <tr>
+                <th>Date</th><th>Crew</th><th class="num">Equipment h</th><th class="num">Materials</th>
+                <th class="num">Photos</th><th class="num">Version</th><th>Last change</th><th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in _view.Rows)
+            {
+                <tr>
+                    <td><a href="/office/reports/@row.Id">@OfficeFormat.Date(row.ReportDate)</a></td>
+                    <td>@row.CrewId <span class="muted">@row.CrewName</span></td>
+                    <td class="num">@OfficeFormat.Number(row.EquipmentHours)</td>
+                    <td class="num">@row.MaterialLines</td>
+                    <td class="num">@row.PhotoCount</td>
+                    <td class="num">@row.Version</td>
+                    <td>@row.UpdatedByDevice · @OfficeFormat.Time(row.UpdatedAt)</td>
+                    <td>
+                        @if (row.HasOpenConflict)
+                        {
+                            <span class="badge warn">Conflict</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    // 查询字符串参数用字符串接收、自己解析：用户手改 URL 写错日期时，不会让页面报错
+    [SupplyParameterFromQuery(Name = "from")] public string? FromText { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? ToText { get; set; }
+    [SupplyParameterFromQuery(Name = "crew")] public string? Crew { get; set; }
+
+    private ReportListView _view = new([], [], []);
+
+    protected override async Task OnInitializedAsync() =>
+        _view = await Office.GetReportsAsync(ParseDate(FromText), ParseDate(ToText), Crew);
+
+    private static DateOnly? ParseDate(string? text) =>
+        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
+            : null;
+}

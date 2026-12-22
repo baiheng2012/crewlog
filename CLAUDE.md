@@ -25,6 +25,7 @@
 - Compare DateTime values with isAtSameMomentAs, never ==; drift returns local DateTime while computed values may be UTC.s
 - Never put an arrow function in the middle of a cascade chain; its body swallows the rest of the chain.
 - Test doubles (fakes, adapters) live under test/, never under lib/.
+- Blazor components may initialize concurrently within one request: services used by .razor files take IDbContextFactory and create a DbContext per method. Never inject a scoped DbContext into code called from components.
 
 ## Dev environment
 - Windows host. Flutter + Android emulator on Windows; SQL Server in Docker Desktop.

@@ -1,0 +1,46 @@
+@page "/office/conflicts"
+@inject OfficeService Office
+
+<PageTitle>Conflicts · CrewLog Office</PageTitle>
+
+<h1>Open conflicts</h1>
+<p class="muted">
+    A conflict happens when a field device edits a report that has changed on the server
+    since the device last synced. The server never overwrites silently: someone has to choose.
+</p>
+
+@if (_items.Count == 0)
+{
+    <p>No open conflicts.</p>
+}
+else
+{
+    <table class="grid">
+        <thead>
+            <tr>
+                <th>Report</th><th>Device</th><th class="num">Device edited version</th>
+                <th class="num">Server was at</th><th>Detected</th><th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in _items)
+            {
+                <tr>
+                    <td><a href="/office/reports/@item.ReportId">@OfficeFormat.Date(item.ReportDate) · @item.CrewId</a></td>
+                    <td>@item.DeviceId</td>
+                    <td class="num">@(item.BaseVersion?.ToString() ?? "new")</td>
+                    <td class="num">@item.ServerVersion</td>
+                    <td>@OfficeFormat.Time(item.CreatedAt)</td>
+                    <td><a href="/office/conflicts/@item.Id">Review</a></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<ConflictListItem> _items = [];
+
+    protected override async Task OnInitializedAsync() =>
+        _items = await Office.GetOpenConflictsAsync();
+}
